@@ -386,7 +386,7 @@ function formTextarea(label, key, value = '', wide = true) {
 function orderFormMarkup(mode, row = {}) {
   const title = mode === 'edit' ? '编辑订单' : mode === 'copy' ? '复制订单' : '新增订单';
   const number = mode === 'copy' ? `${row.number || ''}-COPY` : row.number || '';
-  const tabs = [['basic', '基本资料'], ['cargo', '货物资料'], ['container', '集装箱资料'], ['bill', '提单资料'], ['other', '其他资料'], ['fee', '费用明细']];
+  const tabs = [['booking', '订舱信息'], ['agent', '车队/代理信息'], ['bill', '提单信息'], ['container', '箱封号信息'], ['fee', '费用'], ['note', '备注']];
   return `
     <section class="page-heading order-page-heading">
       <div><div class="eyebrow"><span class="eyebrow-line"></span> ORDER FORM</div><h1 id="pageTitle">${title}</h1><p id="pageSubtitle">${mode === 'edit' ? '更新订单信息并保存当前业务资料。' : '按业务流程录入一票新的国际货运托单。'}</p></div>
@@ -396,65 +396,46 @@ function orderFormMarkup(mode, row = {}) {
       <div class="form-header"><div><strong>${escapeText(number || '新订单')}</strong><span>${mode === 'edit' ? '编辑中' : '草稿状态 · 尚未提交订舱'}</span></div><span class="form-required-hint"><em>*</em> 必填字段</span></div>
       <div class="form-tabs">${tabs.map(([key, label], index) => `<button type="button" class="form-tab${index === 0 ? ' is-active' : ''}" data-form-tab="${key}">${label}</button>`).join('')}</div>
       <div class="form-panels">
-        <section class="form-tab-panel is-active" data-form-panel="basic"><div class="form-section-heading"><h3>基本资料</h3><p>先录入客户、订舱和航线信息。</p></div><div class="form-grid">
-          ${formInput('订单编号', 'number', number, 'text', true)}
-          ${formInput('客户', 'customer', row.customer, 'text', true)}
-          ${formInput('客户号 / 合同号', 'contract', row.contract)}
-          ${formSelect('订单类型', 'orderType', ['海运','拖车','空运','铁路','其他'], row.orderType || '海运')}
-          ${formSelect('状态', 'status', orderStatuses, mode === 'copy' ? '待确认' : row.status || '待确认')}
-          ${formInput('订舱口', 'booking', row.booking)}
-          ${formInput('订舱口编号', 'bookingCode', row.bookingCode)}
-          ${formInput('订舱号', 'bookingNumber', row.bookingNumber)}
-          ${formInput('港区', 'portArea', row.portArea)}
-          ${formSelect('起运港', 'origin', ['', 'SHANGHAI', 'QINGDAO', 'NINGBO'], row.origin, true)}
-          ${formSelect('目的港', 'destination', ['', 'TORONTO', 'NEW YORK', 'HAMBURG', 'CHICAGO', 'SINGAPORE', 'HO CHI MINH', 'SAVANNAH', 'BANGKOK'], row.destination, true)}
-          ${formInput('船公司', 'carrier', row.carrier)}
-          ${formInput('船名', 'vessel', row.vessel, 'text', true)}
-          ${formInput('航次', 'voyage', row.voyage, 'text', true)}
-          ${formInput('ETD', 'etd', row.etd, 'date', true)}
-          ${formInput('ETA', 'eta', row.eta, 'date', true)}
-          ${formSelect('操作员', 'operator', ['刘莉莉', '王晓东', '陈晓燕'], row.operator || '刘莉莉')}
+        <section class="form-tab-panel is-active" data-form-panel="booking">
+          <div class="form-section-heading"><h3>订单信息</h3><p>维护客户、订单状态和基本航线信息。</p></div><div class="form-grid">
+            ${formInput('订单编号', 'number', number, 'text', true)}${formInput('客户名称', 'customer', row.customer, 'text', true)}
+            ${formInput('客户号 / 合同号', 'contract', row.contract)}${formSelect('订单类型', 'orderType', ['海运','拖车','空运','铁路','其他'], row.orderType || '海运')}
+            ${formSelect('状态', 'status', orderStatuses, mode === 'copy' ? '待确认' : row.status || '待确认')}${formInput('客户费用', 'customerFee', row.customerFee)}
+            ${formInput('客户提单要求', 'billRequest', row.billRequest)}${formSelect('操作员', 'operator', ['刘莉莉', '王晓东', '陈晓燕'], row.operator || '刘莉莉')}
+            ${formSelect('起运港', 'origin', ['', 'SHANGHAI', 'QINGDAO', 'NINGBO'], row.origin, true)}${formInput('港区', 'portArea', row.portArea)}
+            ${formSelect('目的港', 'destination', ['', 'TORONTO', 'NEW YORK', 'HAMBURG', 'CHICAGO', 'SINGAPORE', 'HO CHI MINH', 'SAVANNAH', 'BANGKOK'], row.destination, true)}${formInput('卸货港', 'dischargePort', row.dischargePort)}
+            ${formInput('最终目的地', 'deliveryPlace', row.deliveryPlace)}${formTextarea('订舱备注', 'bookingNote', row.bookingNote)}
+          </div>
+          <div class="form-section-heading"><h3>订舱口信息</h3><p>记录订舱口、船舶和订舱编号。</p></div><div class="form-grid">
+            ${formInput('订舱口', 'booking', row.booking)}${formInput('订舱口编号', 'bookingCode', row.bookingCode)}${formInput('订舱口费用', 'bookingFee', row.bookingFee)}${formInput('订舱口提单要求', 'bookingBillRequest', row.bookingBillRequest)}
+            ${formInput('船公司', 'carrier', row.carrier)}${formInput('船名', 'vessel', row.vessel, 'text', true)}${formInput('航次', 'voyage', row.voyage, 'text', true)}${formInput('订舱号', 'bookingNumber', row.bookingNumber)}
+          </div>
+          <div class="form-section-heading"><h3>日期信息</h3><p>维护计划和实际运输节点日期。</p></div><div class="form-grid">
+            ${formInput('ETD', 'etd', row.etd, 'date', true)}${formInput('ETA', 'eta', row.eta, 'date', true)}${formInput('到达中转港日期', 'transitDate', row.transitDate, 'date')}${formInput('截单日期', 'cutOffDate', row.cutOffDate, 'date')}
+            ${formInput('截单时间', 'cutOffTime', row.cutOffTime, 'time')}${formInput('截关时间', 'closingTime', row.closingTime)}${formInput('实际开航日期', 'actualEtd', row.actualEtd, 'date')}${formInput('实际到港日期', 'actualEta', row.actualEta, 'date')}
+          </div>
+        </section>
+        <section class="form-tab-panel" data-form-panel="agent"><div class="form-section-heading"><h3>车队/代理信息</h3><p>维护车队、进港和目的港代理资料。</p></div><div class="form-grid">
+          ${formInput('车队 / 内装仓', 'fleet', row.fleet)}${formInput('司机 / 联系人', 'driver', row.driver)}${formInput('联系电话', 'driverPhone', row.driverPhone)}${formInput('进港日期', 'gateDate', row.gateDate, 'date')}
+          ${formInput('进港地址', 'gateAddress', row.gateAddress)}${formInput('司机箱封', 'driverSeal', row.driverSeal)}${formInput('目的港代理', 'destinationAgent', row.destinationAgent)}${formInput('代理联系人', 'agentContact', row.agentContact)}
+          ${formInput('代理电话', 'agentPhone', row.agentPhone)}${formInput('代理地址', 'agentAddress', row.agentAddress)}${formInput('港区信息', 'portInfo', row.portInfo || row.portArea)}${formTextarea('代理备注', 'agentNote', row.agentNote)}
         </div></section>
-        <section class="form-tab-panel" data-form-panel="cargo"><div class="form-section-heading"><h3>货物资料</h3><p>记录货物名称、件数和计费重量。</p></div><div class="form-grid">
-          ${formInput('货物名称', 'cargoName', row.cargoName)}
-          ${formInput('件数', 'pieces', row.pieces, 'number')}
-          ${formInput('毛重（KG）', 'weight', row.weight, 'number')}
-          ${formInput('体积（CBM）', 'volume', row.volume, 'number')}
-          ${formTextarea('货物备注', 'cargoRemark', row.cargoRemark)}
+        <section class="form-tab-panel" data-form-panel="bill"><div class="form-section-heading"><h3>提单信息</h3><p>填写收发货人、通知人和货物明细。</p></div><div class="form-grid">
+          ${formTextarea('发货人', 'shipperDetail', row.shipperDetail || row.customer)}${formTextarea('收货人', 'consignee', row.consignee)}${formTextarea('通知人', 'notify', row.notify)}${formTextarea('唛头', 'marks', row.marks)}${formTextarea('货物描述', 'cargoName', row.cargoName)}
+          ${formInput('总件数', 'pieces', row.pieces, 'number')}${formInput('包装类型', 'packageType', row.packageType)}${formInput('总重量（KG）', 'weight', row.weight, 'number')}${formInput('总体积（CBM）', 'volume', row.volume, 'number')}
+          ${formSelect('付款条款', 'paymentTerms', ['', 'PP', 'CC', '第三方付款'], row.paymentTerms || 'PP')}${formSelect('运输方式', 'transportMode', ['', 'FCL', 'LCL', 'CY-CY'], row.transportMode || 'FCL')}${formSelect('交接方式', 'handover', ['', '一请选择一', 'CY-CY', 'CFS-CFS'], row.handover)}${formSelect('箱属', 'socCoc', ['', 'SOC', 'COC'], row.socCoc || 'SOC')}
+          ${formInput('提单号', 'bill', row.bill)}${formSelect('提单类型', 'billType', ['', '正本提单', '海运单', '电放提单'], row.billType)}${formSelect('提单要求', 'billRequest', ['', '客户确认后签发', '自动签发', '待补充'], row.billRequest)}${formTextarea('提单备注', 'billRemark', row.billRemark)}
         </div></section>
-        <section class="form-tab-panel" data-form-panel="container"><div class="form-section-heading"><h3>集装箱资料</h3><p>维护箱型、箱量和进港安排。</p></div><div class="form-grid">
-          ${formSelect('箱型', 'containerType', ['', '20GP', '40GP', '40HQ', '45HQ'], boxFields(row).type)}
-          ${formInput('箱量', 'boxes', boxFields(row).qty)}
-          ${formInput('箱号', 'containerNo', row.containerNo)}
-          ${formInput('提箱日期', 'pickupDate', row.pickupDate, 'date')}
-          ${formInput('做箱日期', 'loadingDate', row.loadingDate, 'date')}
-          ${formTextarea('集装箱备注', 'containerRemark', row.containerRemark)}
+        <section class="form-tab-panel" data-form-panel="container"><div class="form-section-heading"><h3>箱封号信息</h3><p>维护箱型、箱量、箱号、封号和装箱安排。</p></div><div class="form-grid">
+          ${formSelect('箱型', 'containerType', ['', '20GP', '40GP', '40HQ', '45HQ'], boxFields(row).type)}${formInput('箱量', 'boxes', boxFields(row).qty)}${formInput('箱号', 'containerNo', row.containerNo)}${formInput('封号', 'sealNo', row.sealNo)}
+          ${formInput('件数', 'pieces', row.pieces, 'number')}${formInput('包装类型', 'packageType', row.packageType)}${formInput('重量（KG）', 'weight', row.weight, 'number')}${formInput('体积（CBM）', 'volume', row.volume, 'number')}
+          ${formInput('提箱日期', 'pickupDate', row.pickupDate, 'date')}${formInput('做箱日期', 'loadingDate', row.loadingDate, 'date')}${formSelect('进港状态', 'gateStatus', ['待进港','已进港','待核对'], row.gateStatus || (row.status === '异常' ? '待核对' : '待进港'))}${formInput('VGM', 'vgm', row.vgm || '待提交')}
+          ${formSelect('SOC / COC', 'socCoc', ['COC','SOC'], row.socCoc || 'SOC')}${formTextarea('集装箱备注', 'containerRemark', row.containerRemark)}
         </div></section>
-        <section class="form-tab-panel" data-form-panel="bill"><div class="form-section-heading"><h3>提单资料</h3><p>补充提单号、提单类型和确认要求。</p></div><div class="form-grid">
-          ${formInput('提单号', 'bill', row.bill)}
-          ${formInput('主单号 MBL', 'mbl', row.mbl)}
-          ${formInput('分单号 HBL', 'hbl', row.hbl)}
-          ${formSelect('提单类型', 'billType', ['', '正本提单', '海运单', '电放提单'], row.billType)}
-          ${formSelect('提单要求', 'billRequest', ['', '客户确认后签发', '自动签发', '待补充'], row.billRequest)}
-          ${formInput('收货人', 'consignee', row.consignee)}
-          ${formTextarea('提单备注', 'billRemark', row.billRemark)}
+        <section class="form-tab-panel" data-form-panel="fee"><div class="form-section-heading"><h3>费用</h3><p>记录客户收费、供应商付费和结算信息。</p></div><div class="form-grid">
+          ${formInput('预估客户费用', 'customerFee', row.customerFee, 'number')}${formInput('预估供应商费用', 'vendorFee', row.vendorFee, 'number')}${formSelect('币种', 'currency', ['CNY', 'USD', 'EUR'], row.currency || 'CNY')}${formSelect('结算方式', 'settlement', ['', '月结', '票结', '预付'], row.settlement)}${formTextarea('费用备注', 'feeNote', row.feeNote)}
         </div></section>
-        <section class="form-tab-panel" data-form-panel="other"><div class="form-section-heading"><h3>其他资料</h3><p>补充截单、报关和业务备注信息。</p></div><div class="form-grid">
-          ${formInput('到达中转港日期', 'transitDate', row.transitDate, 'date')}
-          ${formInput('截关时间', 'closingTime', row.closingTime)}
-          ${formInput('截单日期', 'cutOffDate', row.cutOffDate, 'date')}
-          ${formInput('截单时间', 'cutOffTime', row.cutOffTime, 'time')}
-          ${formSelect('报关资料', 'declaration', ['', '待收集', '已收到', '无需报关'], row.declaration)}
-          ${formSelect('保险', 'insurance', ['', '未投保', '已投保', '客户自理'], row.insurance)}
-          ${formTextarea('业务备注', 'note', row.note)}
-        </div></section>
-        <section class="form-tab-panel" data-form-panel="fee"><div class="form-section-heading"><h3>费用明细</h3><p>先记录预估费用，后续可在费用管理中继续完善。</p></div><div class="form-grid">
-          ${formInput('预估客户费用', 'customerFee', row.customerFee, 'number')}
-          ${formInput('预估供应商费用', 'vendorFee', row.vendorFee, 'number')}
-          ${formSelect('币种', 'currency', ['CNY', 'USD', 'EUR'], row.currency || 'CNY')}
-          ${formSelect('结算方式', 'settlement', ['', '月结', '票结', '预付'], row.settlement)}
-          ${formTextarea('费用备注', 'feeNote', row.feeNote)}
-        </div></section>
+        <section class="form-tab-panel" data-form-panel="note"><div class="form-section-heading"><h3>备注</h3><p>记录异常、客户要求和后续跟进事项。</p></div><div class="form-grid">${formTextarea('业务备注', 'note', row.note)}</div></section>
       </div>
       <div class="form-actions"><button type="button" class="button button-secondary" data-action="back-orders">取消</button><button type="submit" class="button button-primary" data-action="save-order"><span data-icon="check"></span>保存订单</button></div>
     </form>`;

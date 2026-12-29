@@ -275,5 +275,31 @@ h1 { color: var(--navy-900); font-size: clamp(24px, 2.4vw, 31px); font-weight: 7
 .detail-pending { display: grid; place-items: center; gap: 9px; min-height: 260px; padding: 30px; border: 1px solid #cbd8e5; color: #98a5b4; text-align: center; background: #fbfcfd; }.detail-pending svg { width: 28px; color: #9fc9df; }.detail-pending strong { color: #607b98; font-size: 15px; }.detail-pending p { color: #98a5b4; font-size: 11px; }.detail-note-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 .detail-container-table { min-width: 900px; }.detail-fee-section { margin-bottom: 16px; border: 1px solid #cbd8e5; background: #fff; }.detail-fee-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 43px; padding: 0 12px; border-left: 4px solid #1f65ab; color: #173e68; background: #e7f0f8; }.detail-fee-heading > strong { font-size: 14px; }.detail-fee-heading > div { display: flex; align-items: center; gap: 10px; }.detail-fee-heading span { color: #8494a5; font-size: 10px; }.detail-fee-heading .button { min-height: 29px; padding: 0 10px; font-size: 10px; }.detail-fee-table-wrap { overflow-x: auto; }.detail-fee-table { width: 100%; min-width: 1180px; border-collapse: collapse; }.detail-fee-table th, .detail-fee-table td { height: 42px; padding: 0 10px; border-right: 1px solid #d5e0ea; border-bottom: 1px solid #d5e0ea; color: #4f6983; font-size: 10px; text-align: left; white-space: nowrap; }.detail-fee-table th { color: #264d73; font-weight: 700; background: #e7eff7; }.detail-fee-table th:last-child, .detail-fee-table td:last-child { border-right: 0; }.detail-fee-table tr:last-child td { border-bottom: 0; }.detail-fee-table .detail-empty-cell { height: 64px; }
 
+/* Keep the detail view in the same form language as the edit page. */
+.order-detail-shell .detail-tabs { align-items: center; gap: 25px; min-height: 51px; padding: 0 22px; background: #fff; }
+.order-detail-shell .detail-tab { height: 51px; padding: 0 2px; border-radius: 0; color: #8390a0; font-size: 12px; background: transparent; }
+.order-detail-shell .detail-tab.is-active { color: var(--teal-dark); background: transparent; font-weight: 600; }
+.order-detail-shell .detail-tab.is-active::after { display: block; right: 0; bottom: -1px; left: 0; height: 2px; background: var(--teal); }
+.order-detail-shell .detail-tab-panel { padding: 25px 22px 30px; }
+.order-detail-shell .detail-section-bar { padding: 0; margin: 0 0 18px; border-left: 0; color: var(--navy-900); font-size: 14px; background: transparent; }
+.order-detail-shell .detail-form-grid { display: grid; grid-template-columns: repeat(3, minmax(170px, 1fr)); gap: 17px 15px; margin-bottom: 18px; border: 0; background: transparent; }
+.order-detail-shell .detail-form-field { display: grid; grid-template-columns: 1fr; gap: 7px; min-height: 0; border: 0; color: #758497; font-size: 10px; }
+.order-detail-shell .detail-form-field:nth-child(even) { border-right: 0; }
+.order-detail-shell .detail-form-field > span { display: block; padding: 0; background: transparent; }
+.order-detail-shell .detail-form-field input, .order-detail-shell .detail-form-field select, .order-detail-shell .detail-form-field textarea { min-height: 35px; padding: 0 10px; border: 1px solid #dfe5ed; border-radius: 6px; color: #526274; font-size: 11px; background: #fff; }
+.order-detail-shell .detail-form-field textarea { min-height: 82px; padding-top: 9px; line-height: 1.6; }
+.order-detail-shell .detail-form-field input:focus, .order-detail-shell .detail-form-field select:focus, .order-detail-shell .detail-form-field textarea:focus { box-shadow: 0 0 0 3px rgba(22,183,163,.1); }
+.order-detail-shell .detail-form-field-wide { grid-column: 1 / -1; }
+.order-detail-shell .detail-large-form { display: grid; grid-template-columns: repeat(3, minmax(170px, 1fr)); gap: 17px 15px; margin-bottom: 18px; border: 0; }
+.order-detail-shell .detail-large-form .detail-form-field { display: grid; grid-template-columns: 1fr; min-height: 0; border: 0; }
+.order-detail-shell .detail-large-form .detail-form-field > span { padding: 0; }
+.order-detail-shell .detail-large-form .detail-form-field textarea { min-height: 82px; font-size: 11px; }
+.order-detail-shell .detail-fee-heading { min-height: 0; padding: 0 0 10px; margin-bottom: 10px; border-left: 0; color: var(--navy-900); background: transparent; }
+.order-detail-shell .detail-fee-table th { color: #8795a5; font-weight: 500; background: #f7f9fb; }
+.order-detail-shell .detail-fee-table td { color: #667588; border-color: #edf0f4; }
+
+@media (max-width: 900px) { .order-detail-shell .detail-form-grid, .order-detail-shell .detail-large-form { grid-template-columns: repeat(2, minmax(150px, 1fr)); } }
+@media (max-width: 650px) { .order-detail-shell .detail-tabs { gap: 18px; padding-right: 15px; padding-left: 15px; overflow-x: auto; }.order-detail-shell .detail-tab-panel { padding-right: 15px; padding-left: 15px; }.order-detail-shell .detail-form-grid, .order-detail-shell .detail-large-form { grid-template-columns: 1fr; } }
+
 
 
