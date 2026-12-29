@@ -499,16 +499,41 @@ function detailSectionBar(title) {
   return `<div class="detail-section-bar"><strong>${title}</strong></div>`;
 }
 
+function detailPendingMarkup(title) {
+  return `<div class="detail-pending"><span data-icon="clock"></span><strong>${title}待调整</strong><p>字段和操作流程将根据客户确认后的版本继续完善。</p></div>`;
+}
+
+function detailContainerRows(row) {
+  const parsed = boxFields(row);
+  const quantity = Math.max(1, Number.parseInt(parsed.qty, 10) || 1);
+  const source = Array.isArray(row.containerRows) && row.containerRows.length ? row.containerRows : [];
+  return Array.from({ length: Math.min(Math.max(quantity, source.length), 8) }, (_, index) => ({
+    number: source[index]?.number || (index === 0 ? row.containerNo || '' : ''),
+    seal: source[index]?.seal || (index === 0 ? row.sealNo || '' : ''),
+    type: source[index]?.type || parsed.type || '',
+    qty: source[index]?.qty || '1',
+    pieces: source[index]?.pieces || row.pieces || '',
+    packageType: source[index]?.packageType || row.packageType || '',
+    weight: source[index]?.weight || row.weight || '',
+    volume: source[index]?.volume || row.volume || '',
+    note: source[index]?.note || ''
+  }));
+}
+
 function orderDetailMarkup(row) {
   const nodes = trackingDataFor(row);
   const finished = nodes.filter((node) => node.status === '已完成').length;
   const relatedExpenses = expenseRows.filter((expense) => expense.order === row.number);
-  const incomeTotal = relatedExpenses.filter((expense) => expense.direction === '收入').reduce((sum, expense) => sum + expenseRowTotal(expense), 0);
-  const expenseTotal = relatedExpenses.filter((expense) => expense.direction === '支出').reduce((sum, expense) => sum + expenseRowTotal(expense), 0);
-  const containerType = boxFields(row).type;
+  const incomeExpenses = relatedExpenses.filter((expense) => expense.direction === '收入');
+  const outgoingExpenses = relatedExpenses.filter((expense) => expense.direction === '支出');
+  const incomeTotal = incomeExpenses.reduce((sum, expense) => sum + expenseRowTotal(expense), 0);
+  const expenseTotal = outgoingExpenses.reduce((sum, expense) => sum + expenseRowTotal(expense), 0);
+  const containerRows = detailContainerRows(row);
   const input = (label,key) => detailInputField(label,key,row[key]);
   const isSigned = row.status === '已签单';
   const gateStatus = row.status === '异常' ? '待核对' : isSigned ? '已进港' : '待进港';
+  const pendingPanel = (key, title) => `<section class="detail-tab-panel" data-detail-panel="${key}">${detailPendingMarkup(title)}</section>`;
+  const feeTable = (rows, partyLabel, emptyText) => `<div class="detail-fee-table-wrap"><table class="detail-fee-table"><thead><tr><th>序号</th><th>费用项目</th><th>费用名称</th><th>单价</th><th>数量</th><th>金额</th><th>单位</th><th>${partyLabel}</th><th>币种</th><th>汇率</th><th>折合本币</th><th>帐单号</th><th>备注</th><th>操作</th></tr></thead><tbody>${rows.length ? rows.map((expense, index) => `<tr><td>${index + 1}</td><td>${escapeText(expense.name || '-')}</td><td>${escapeText(expense.name || '-')}</td><td>${Number(expense.amount || 0).toLocaleString('zh-CN')}</td><td>${expense.qty || 1}</td><td>${Number(expense.amount || 0).toFixed(2)}</td><td>${expense.unit || '票'}</td><td>${escapeText(expense.contact || expense.customer || '-')}</td><td>${escapeText(expense.currency || 'CNY')}</td><td>${Number(expense.rate || 1).toFixed(2)}</td><td>${Number(expenseRowTotal(expense) || 0).toFixed(2)}</td><td>${escapeText(expense.billId || '-')}</td><td>${escapeText(expense.note || '')}</td><td><button type="button" class="detail-row-remove" aria-label="删除费用行">×</button></td></tr>`).join('') : `<tr><td colspan="14" class="detail-empty-cell">${emptyText}</td></tr>`}</tbody></table></div>`;
   return `
     <section class="page-heading order-page-heading">
       <div><div class="eyebrow"><span class="eyebrow-line"></span> ORDER DETAIL</div><h1 id="pageTitle">${escapeText(row.number)}</h1><p id="pageSubtitle">维护订舱、运输、提单和费用资料。</p></div>
@@ -516,7 +541,7 @@ function orderDetailMarkup(row) {
     </section>
     <section class="detail-summary panel"><div class="detail-summary-main"><span class="order-status ${statusClass(row.status)}"><i></i>${row.status}</span><strong>${escapeText(row.customer || '未填写客户')}</strong><span>操作员：${escapeText(row.operator || '未分配')} · 已完成 ${finished}/${nodes.length} 个节点</span></div><div class="detail-summary-route"><div><small>起运港</small><strong>${escapeText(row.origin || '-')}</strong></div><span data-icon="arrow-right"></span><div><small>目的港</small><strong>${escapeText(row.destination || '-')}</strong></div></div></section>
     <section class="order-detail-shell panel">
-      <div class="detail-tabs">${[['booking','订舱信息'],['agent','车队/代理信息'],['bill','提单信息'],['parties','收发货人及通知人'],['cargo','货物明细'],['container','箱封号信息'],['issue','提单签发'],['output','提单导出'],['fee','费用'],['note','备注']].map(([key,label],i) =>
+      <div class="detail-tabs">${[['booking','订舱信息'],['agent','车队/代理信息'],['bill','提单信息'],['container','箱封号信息'],['fee','费用'],['note','备注']].map(([key,label],i) =>
         `<button type="button" class="detail-tab${i ? '' : ' is-active'}" data-detail-tab="${key}">${label}</button>`).join('')}</div>
       <section class="detail-tab-panel is-active" data-detail-panel="booking">
         ${detailSectionBar('订单信息')}
@@ -543,77 +568,38 @@ function orderDetailMarkup(row) {
           ${input('实际开航日期','actualEtd')}${input('实际到港日期','actualEta')}
         </div>
       </section>
-      <section class="detail-tab-panel" data-detail-panel="agent">
-        ${detailSectionBar('车队信息')}
-        <div class="detail-form-grid">${detailInputField('车队/内装仓', 'fleet', row.fleet || '')}${detailInputField('司机/联系人', 'driver', row.driver || '')}${detailInputField('联系电话', 'driverPhone', row.driverPhone || '')}${detailInputField('进港日期', 'gateDate', row.gateDate || '')}${detailInputField('进港地址', 'gateAddress', row.gateAddress || '')}${detailInputField('司机箱封', 'driverSeal', row.driverSeal || '')}${detailInputField('港区信息', 'portInfo', row.portInfo || row.portArea || '')}</div>
-        ${detailSectionBar('目的港代理信息')}
-        <div class="detail-form-grid">${detailInputField('目的港代理', 'destinationAgent', row.destinationAgent || '')}${detailInputField('代理联系人', 'agentContact', row.agentContact || '')}${detailInputField('代理电话', 'agentPhone', row.agentPhone || '')}${detailInputField('代理地址', 'agentAddress', row.agentAddress || '')}${detailTextareaField('代理备注', 'agentNote', row.agentNote || '')}</div>
-      </section>
+      ${pendingPanel('agent', '车队/代理信息')}
       <section class="detail-tab-panel" data-detail-panel="bill">
         ${detailSectionBar('提单信息')}
-        <div class="detail-form-grid">
-          ${input('提单号','bill')}${detailSelectField('提单类型','billType',['正本提单','海运单','电放提单'],row.billType)}
-          ${input('主单号 MBL','mbl')}${input('分单号 HBL','hbl')}
-          ${detailSelectField('提单确认','billConfirm',['待确认','已确认'],row.billConfirm)}
-          ${input('电放保函','telex')}
-          ${input('收货地','receiptPlace')}${input('运输方式','transportMode')}
-          ${detailTextareaField('提单备注','billRemark',row.billRemark)}
-        </div>
-      </section>
-      <section class="detail-tab-panel" data-detail-panel="parties">
-        ${detailSectionBar('收发货人及通知人')}
         <div class="detail-large-form">
           ${detailTextareaField('发货人','shipperDetail',row.shipperDetail ?? row.customer)}
           ${detailTextareaField('收货人','consignee',row.consignee)}
           ${detailTextareaField('通知人','notify',row.notify)}
+          ${detailTextareaField('唛头','marks',row.marks)}
+          ${detailTextareaField('货物描述','cargoName',row.cargoName)}
         </div>
-      </section>
-      <section class="detail-tab-panel" data-detail-panel="cargo">
-        ${detailSectionBar('货物明细')}
         <div class="detail-form-grid">
-          ${input('件数','pieces')}${input('包装类型','packageType')}${input('毛重（KG）','weight')}${input('体积（CBM）','volume')}
-          ${detailTextareaField('唛头','marks',row.marks)}${detailTextareaField('货物描述','cargoName',row.cargoName)}
+          ${input('总件数','pieces')}${input('包装类型','packageType')}${input('总重量(KG)','weight')}${input('总体积(CBM)','volume')}
+          ${detailSelectField('付款条款','paymentTerms',['','PP','CC','第三方付款'],row.paymentTerms || 'PP')}${detailSelectField('运输方式','transportMode',['','FCL','LCL','CY-CY'],row.transportMode || 'FCL')}
+          ${detailSelectField('交接方式','handover',['','一请选择一','CY-CY','CFS-CFS'],row.handover)}${detailSelectField('箱属','socCoc',['','SOC','COC'],row.socCoc || 'SOC')}
+          ${detailSelectField('提单类型','billType',['正本提单','海运单','电放提单'],row.billType)}${detailTextareaField('提单备注','billRemark',row.billRemark)}
         </div>
       </section>
       <section class="detail-tab-panel" data-detail-panel="container">
         ${detailSectionBar('箱封号信息')}
-        <div class="detail-form-grid">
-          ${detailSelectField('箱型','containerType',['','20GP','40GP','40HQ','45HQ'],containerType)}
-          ${detailInputField('箱量','boxes',boxFields(row).qty)}${input('箱号','containerNo')}${input('封号','sealNo')}
-          ${input('装箱日期','loadingDate')}${input('提箱日期','pickupDate')}
-          ${detailSelectField('进港状态','gateStatus',['待进港','已进港','待核对'],row.gateStatus || gateStatus)}
-          ${detailInputField('VGM','vgm',row.vgm || (isSigned ? '已提交' : '待提交'))}
-          ${detailSelectField('SOC/COC','socCoc',['COC','SOC'],row.socCoc)}
-        </div>
-      </section>
-      <section class="detail-tab-panel" data-detail-panel="issue">
-        ${detailSectionBar('运费与签发信息')}
-        <div class="detail-form-grid">
-          ${detailSelectField('运费条款','freightTerms',['','FREIGHT PREPAID','FREIGHT COLLECT','AS ARRANGED'],row.freightTerms)}
-          ${input('运费支付地','payableAt')}${input('签发地点','issuePlace')}${input('签发日期','issueDate')}
-          ${input('正本份数','originals')}${input('签发人','issuer')}${input('装船日期','onBoardDate')}
-          ${detailTextareaField('签发条款','billTerms',row.billTerms)}
-        </div>
-      </section>
-      <section class="detail-tab-panel" data-detail-panel="output">
-        <div class="panel-header output-heading"><div><h3>提单预览</h3><p>按本页当前输入生成核对稿，空白资料显示为横线。保存详情后可再次调用。</p></div>
-          <div class="heading-actions">
-            <button class="button button-secondary" data-bill-export="xlsx"><span data-icon="download"></span>导出 Excel</button>
-            <button class="button button-primary" data-bill-export="pdf"><span data-icon="download"></span>导出 PDF</button>
-          </div>
-        </div>
-        <div class="bill-preview"></div>
+        <div class="detail-section-heading detail-section-heading-inline"><div><p>维护每个集装箱的箱号、封号和装箱数据</p></div><button type="button" class="button button-secondary" data-detail-add="container"><span data-icon="plus"></span>添加箱封号</button></div>
+        <div class="detail-container-table-wrap"><table class="detail-container-table"><thead><tr><th>箱号</th><th>封号</th><th>箱型</th><th>箱量</th><th>件数</th><th>包装类型</th><th>重量(KG)</th><th>体积(CBM)</th><th>单箱备注</th><th>操作</th></tr></thead><tbody>${containerRows.map((item) => `<tr><td>${item.number ? escapeText(item.number) : '<span class="detail-table-placeholder">如：MSCU1234567</span>'}</td><td>${item.seal ? escapeText(item.seal) : '<span class="detail-table-placeholder">如：SEAL001</span>'}</td><td>${escapeText(item.type || '-')}</td><td>${escapeText(item.qty)}</td><td>${escapeText(item.pieces || '')}</td><td>${escapeText(item.packageType || '点击选择包装类型')}</td><td>${escapeText(item.weight || '')}</td><td>${escapeText(item.volume || '')}</td><td>${escapeText(item.note || '')}</td><td><button type="button" class="detail-row-remove" data-detail-remove="container" aria-label="删除箱封号">×</button></td></tr>`).join('')}</tbody></table></div>
       </section>
       <section class="detail-tab-panel" data-detail-panel="fee">
-        ${detailSectionBar('费用信息')}
-        <div class="detail-section-heading detail-section-heading-inline"><div><p>当前托单收入、支出和费用明细</p></div><button type="button" class="button button-secondary" data-detail-action="expense-page">进入费用管理</button></div>
-        <div class="detail-fee-summary"><div><small>收入合计</small><strong>${incomeTotal.toLocaleString('zh-CN')} CNY</strong></div><div><small>支出合计</small><strong>${expenseTotal.toLocaleString('zh-CN')} CNY</strong></div><div><small>预估毛利</small><strong>${(incomeTotal - expenseTotal).toLocaleString('zh-CN')} CNY</strong></div></div>
-        <div class="detail-expense-table-wrap"><table class="detail-expense-table"><thead><tr><th>费用名称</th><th>方向</th><th>金额</th><th>币种</th><th>结算方式</th><th>是否计费</th><th>备注</th></tr></thead><tbody>${relatedExpenses.length ? relatedExpenses.map((expense) => `<tr><td>${expense.name}</td><td>${expense.direction}</td><td>${Number(expense.amount || 0).toLocaleString('zh-CN')}</td><td>${expense.currency}</td><td>${expense.settlement}</td><td>${expense.billable}</td><td>${expense.note || '-'}</td></tr>`).join('') : '<tr><td colspan="7" class="detail-empty-cell">当前托单暂无费用明细</td></tr>'}</tbody></table></div>
+        ${detailSectionBar('费用账单')}
+        <div class="detail-fee-section"><div class="detail-fee-heading"><strong>收费（应收）</strong><div><span>提示：拖动表头可移动列，点击表头可排序</span><button type="button" class="button button-secondary" data-detail-add="income">+ 添加收费行</button></div></div>${feeTable(incomeExpenses, '客户', '当前托单暂无收费明细')}</div>
+        <div class="detail-fee-section"><div class="detail-fee-heading"><strong>付费（应付）</strong><div><span>提示：拖动表头可移动列，点击表头可排序</span><button type="button" class="button button-secondary" data-detail-add="outgoing">+ 添加付费行</button></div></div>${feeTable(outgoingExpenses, '供应商', '当前托单暂无付费明细')}</div>
+        <div class="detail-fee-summary"><div><small>收费合计（折本币）</small><strong>${incomeTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</strong></div><div><small>付费合计（折本币）</small><strong>${expenseTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</strong></div><div><small>预估毛利（折本币）</small><strong>${(incomeTotal - expenseTotal).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</strong></div></div>
       </section>
       <section class="detail-tab-panel" data-detail-panel="note">
         ${detailSectionBar('备注')}
-        <div class="detail-note-editor note-editor-panel"><div class="panel-header"><div><h3>业务备注</h3><p>记录异常、客户要求和后续跟进事项</p></div></div><textarea id="detailNote" rows="6">${escapeText(row.note)}</textarea></div>
-        <div class="detail-subpanel detail-activity-panel"><div class="panel-header"><div><h3>业务流程和操作日志</h3><p>当前托单的节点进度和最近变更</p></div><span class="detail-progress">${finished}/${nodes.length}</span></div><ol class="workflow-timeline">${timelineMarkup(row)}</ol><div class="activity-table-wrap"><table class="activity-table"><thead><tr><th>节点</th><th>操作内容</th><th>操作人</th><th>时间</th></tr></thead><tbody><tr><td>提单确认</td><td>更新了提单资料</td><td>${row.operator || '刘莉莉'}</td><td>09:15</td></tr><tr><td>费用明细</td><td>保存了费用备注</td><td>${row.operator || '刘莉莉'}</td><td>昨天 17:36</td></tr></tbody></table></div></div>
+        ${detailPendingMarkup('备注')}
+        <textarea id="detailNote" class="detail-note-hidden" aria-label="业务备注">${escapeText(row.note)}</textarea>
       </section>
     </section>`;
 }
@@ -953,7 +939,8 @@ function initOrderDetail(row, returnPage) {
   const tabs = [...contentArea.querySelectorAll('[data-detail-tab]')];
   const readDetail = () => {
     const values = Object.fromEntries([...contentArea.querySelectorAll('[data-detail-field]')].map(f => [f.dataset.detailField,f.value.trim()]));
-    return { ...row, ...values, note: contentArea.querySelector('#detailNote').value.trim() };
+    const noteField = contentArea.querySelector('#detailNote');
+    return { ...row, ...values, note: noteField ? noteField.value.trim() : row.note || '' };
   };
   function selectTab(key) {
     tabs.forEach(item => item.classList.toggle('is-active', item.dataset.detailTab === key));
@@ -962,7 +949,8 @@ function initOrderDetail(row, returnPage) {
   }
   tabs.forEach(tab => tab.onclick = () => selectTab(tab.dataset.detailTab));
   contentArea.querySelectorAll('[data-bill-export]').forEach(btn => btn.onclick = () => exportBill(readDetail(),btn.dataset.billExport));
-  contentArea.querySelector('[data-detail-action="expense-page"]').onclick = () => showPage('费用管理');
+  contentArea.querySelectorAll('[data-detail-add]').forEach(button => button.onclick = () => showToast(`${button.dataset.detailAdd === 'container' ? '箱封号' : button.dataset.detailAdd === 'income' ? '收费' : '付费'}行将在下一步接入编辑`));
+  contentArea.querySelectorAll('[data-detail-remove]').forEach(button => button.onclick = () => button.closest('tr')?.remove());
   contentArea.querySelector('[data-action="save-detail"]').onclick = () => {
     const values = readDetail();
     if (!values.customer) {
