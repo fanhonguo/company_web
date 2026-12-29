@@ -2,7 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const root = __dirname;
+const root = path.join(__dirname, 'frontend');
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -13,9 +13,10 @@ const mime = {
 };
 
 http.createServer((request, response) => {
-  const requested = request.url === '/' ? '/index.html' : request.url.split('?')[0];
+  const pathname = request.url.split('?')[0];
+  const requested = pathname === '/' ? '/index.html' : pathname;
   const filePath = path.resolve(root, `.${requested}`);
-  if (!filePath.startsWith(root)) {
+  if (!filePath.startsWith(root + path.sep)) {
     response.writeHead(403);
     response.end('Forbidden');
     return;
