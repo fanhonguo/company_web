@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="国际货运业务管理系统 UI 原型" />
+    <title>昊奕佳业务台 · 系统原型</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="operations.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <div class="brand-block">
+          <div class="brand-mark">HYJ</div>
+          <div class="brand-copy">
+            <strong>昊奕佳业务台</strong>
+            <span>国际货运管理系统</span>
+          </div>
+          <button class="icon-button sidebar-close" id="sidebarClose" aria-label="关闭导航">
+            <span data-icon="close"></span>
+          </button>
+        </div>
+
+        <div class="workspace-switcher" title="上海昊奕佳国际物流有限公司">
+          <div class="workspace-avatar">上</div>
+          <div class="workspace-copy">
+            <strong>上海昊奕佳国际物流有限公司</strong>
+            <span>当前工作空间</span>
+          </div>
+          <span class="chevron" data-icon="chevron-down"></span>
+        </div>
+
+        <nav class="primary-nav" aria-label="主导航">
+          <p class="nav-label">工作区</p>
+          <button class="nav-item is-active" data-page="工作台" data-icon-name="grid">
+            <span class="nav-icon" data-icon="grid"></span>
+            <span class="nav-text">工作台</span>
+          </button>
+
+          <p class="nav-label">业务流程</p>
+          <button class="nav-item" data-page="询价管理">
+            <span class="nav-icon" data-icon="inquiry"></span>
+            <span class="nav-text">询价管理</span>
+          </button>
+          <button class="nav-item" data-page="订单管理">
+            <span class="nav-icon" data-icon="file"></span>
+            <span class="nav-text">订单管理</span>
+            <span class="nav-count" aria-hidden="true"></span>
+          </button>
+          <button class="nav-item" data-page="节点跟踪">
+            <span class="nav-icon" data-icon="route"></span>
+            <span class="nav-text">节点跟踪</span>
+          </button>
+
+          <p class="nav-label">财务流程</p>
+          <button class="nav-item" data-page="费用管理">
+            <span class="nav-icon" data-icon="wallet"></span>
+            <span class="nav-text">费用管理</span>
+          </button>
+          <button class="nav-item" data-page="帐单管理">
+            <span class="nav-icon" data-icon="receipt"></span>
+            <span class="nav-text">帐单管理</span>
+            <span class="nav-dot"></span>
+          </button>
+          <button class="nav-item" data-page="对帐销帐">
+            <span class="nav-icon" data-icon="check-circle"></span>
+            <span class="nav-text">对帐销帐</span>
+          </button>
+          <button class="nav-item" data-page="利润分析">
+            <span class="nav-icon" data-icon="trending-up"></span>
+            <span class="nav-text">利润分析</span>
+          </button>
+
+          <p class="nav-label">基础资料</p>
+          <button class="nav-item" id="directoryToggle" aria-expanded="false" aria-controls="directoryMenu">
+            <span class="nav-icon" data-icon="folder"></span>
+            <span class="nav-text">资料中心</span>
+            <span class="nav-chevron" data-icon="chevron-down"></span>
+          </button>
+          <div class="nav-submenu" id="directoryMenu" role="group" aria-labelledby="directoryToggle" hidden>
+            <button class="nav-item" data-page="客户管理">客户管理</button>
+            <button class="nav-item" data-page="公司性质">公司性质</button>
+            <button class="nav-item" data-page="港口管理">港口管理</button>
+            <button class="nav-item" data-page="船公司管理">船公司管理</button>
+            <button class="nav-item" data-page="箱型管理">箱型管理</button>
+            <button class="nav-item" data-page="包装类型管理">包装类型管理</button>
+            <button class="nav-item" data-page="船名管理">船名管理</button>
+            <button class="nav-item" data-page="费用项目管理">费用项目管理</button>
+          </div>
+
+          <p class="nav-label">系统配置</p>
+          <button class="nav-item" data-page="系统设置">
+            <span class="nav-icon" data-icon="settings"></span>
+            <span class="nav-text">系统设置</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="support-card">
+            <div class="support-icon" data-icon="headset"></div>
+            <div>
+              <strong>需要帮助？</strong>
+              <span>查看操作指引</span>
+            </div>
+            <span data-icon="arrow-up-right"></span>
+          </div>
+          <div class="sidebar-user">
+            <div class="avatar avatar-small">刘</div>
+            <div class="user-copy">
+              <strong>刘莉莉</strong>
+              <span>业务操作员</span>
+            </div>
+            <button class="icon-button" aria-label="用户菜单"><span data-icon="more-horizontal"></span></button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main-shell">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button class="icon-button menu-toggle" id="menuToggle" aria-label="收起导航" aria-controls="sidebar" aria-expanded="true">
+              <span data-icon="menu"></span>
+            </button>
+            <div class="breadcrumb">
+              <span>系统</span>
+              <span class="breadcrumb-separator" data-icon="chevron-right"></span>
+              <strong id="breadcrumbCurrent">工作台</strong>
+            </div>
+          </div>
+          <div class="topbar-right">
+            <div class="work-date">
+              <span class="status-dot"></span>
+              <span>工作日期</span>
+              <strong>2026.12.20</strong>
+            </div>
+            <button class="icon-button top-action" aria-label="搜索"><span data-icon="search"></span></button>
+            <button class="icon-button top-action notification-button" aria-label="通知">
+              <span data-icon="bell"></span>
+              <span class="notification-dot"></span>
+            </button>
+            <div class="topbar-divider"></div>
+            <button class="top-user">
+              <div class="avatar avatar-small">刘</div>
+              <span>刘莉莉</span>
+              <span data-icon="chevron-down"></span>
+            </button>
+            <button class="session-exit" id="exitDemo">退出</button>
+          </div>
+        </header>
+
+        <main class="content-area">
+          <section class="page-heading">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-line"></span> BUSINESS OPERATIONS</div>
+              <h1 id="pageTitle">早上好，刘莉莉</h1>
+              <p id="pageSubtitle">今天是 12 月 20 日，先看看需要处理的业务。</p>
+            </div>
+            <div class="heading-actions order-view-actions">
+              <details class="export-options">
+                <summary class="button button-secondary"><span data-icon="download"></span>导出报表<span data-icon="chevron-down"></span></summary>
+                <div class="document-export-menu">
+                  <button data-overview-export="report">导出工作台报表</button>
+                  <button data-overview-export="schema">导出数据库结构</button>
+                  <button data-overview-export="data">导出数据库Excel</button>
+                </div>
+              </details>
+              <button class="button button-secondary" id="dashboardNewOrder"><span data-icon="plus"></span>新增订单</button>
+              <button class="button button-primary" id="dashboardNewInquiry"><span data-icon="plus"></span>新增询价</button>
+            </div>
+          </section>
+          <section id="inquiryOverview" aria-label="询价与订单概览"></section>
+
+          <section class="hero-panel">
+            <div class="hero-copy">
+              <span class="hero-kicker">PART 1 · SYSTEM SHELL</span>
+              <h2>把每一票货运业务，放在同一张清晰的工作台上。</h2>
+              <p>从托单、节点到费用与对账，后续模块会沿用这套导航和交互基础。</p>
+              <div class="hero-meta">
+                <span><span class="hero-check" data-icon="check"></span>系统外壳已就绪</span>
+                <span><span class="hero-check" data-icon="check"></span>导航结构已配置</span>
+              </div>
+            </div>
+            <div class="hero-visual" aria-hidden="true">
+              <div class="visual-ring visual-ring-one"></div>
+              <div class="visual-ring visual-ring-two"></div>
+              <div class="visual-card visual-card-main">
+                <div class="visual-card-top"><span></span><span></span><span></span></div>
+                <div class="visual-card-line line-wide"></div>
+                <div class="visual-card-line"></div>
+                <div class="visual-card-line line-short"></div>
+                <div class="visual-bars"><i></i><i></i><i></i><i></i><i></i></div>
+              </div>
+              <div class="visual-card visual-card-float">
+                <span class="float-icon" data-icon="route"></span>
+                <div><strong>业务节点</strong><small>实时跟踪</small></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="stats-grid" aria-label="系统概览">
+            <article class="stat-card stat-card-link" data-dashboard-link="订单管理" tabindex="0">
+              <div class="stat-card-head"><span>进行中的托单</span><span class="stat-icon teal" data-icon="file"></span></div>
+              <div class="stat-value">24</div>
+              <div class="stat-foot"><span class="trend trend-up" data-icon="trending-up"></span><strong>12.5%</strong><span>较上周</span></div>
+            </article>
+            <article class="stat-card stat-card-link" data-dashboard-link="业务总表" tabindex="0">
+              <div class="stat-card-head"><span>待确认提单</span><span class="stat-icon amber" data-icon="clock"></span></div>
+              <div class="stat-value">08</div>
+              <div class="stat-foot"><span class="trend trend-alert" data-icon="alert-circle"></span><strong>3</strong><span>今日到期</span></div>
+            </article>
+            <article class="stat-card stat-card-link" data-dashboard-link="费用管理" tabindex="0">
+              <div class="stat-card-head"><span>待录入费用</span><span class="stat-icon blue" data-icon="wallet"></span></div>
+              <div class="stat-value">05</div>
+              <div class="stat-foot"><span class="trend trend-up" data-icon="trending-up"></span><strong>2</strong><span>今日新增</span></div>
+            </article>
+            <article class="stat-card stat-card-link" data-dashboard-link="对帐销帐" tabindex="0">
+              <div class="stat-card-head"><span>未对账账单</span><span class="stat-icon purple" data-icon="receipt"></span></div>
+              <div class="stat-value">06</div>
+              <div class="stat-foot"><span class="trend trend-neutral" data-icon="minus"></span><strong>0%</strong><span>较上周</span></div>
+            </article>
+            <article class="stat-card stat-card-link" data-dashboard-link="对帐销帐" tabindex="0">
+              <div class="stat-card-head"><span>待销账记录</span><span class="stat-icon green" data-icon="check-circle"></span></div>
+              <div class="stat-value">04</div>
+              <div class="stat-foot"><span class="trend trend-alert" data-icon="alert-circle"></span><strong>1</strong><span>今日到期</span></div>
+            </article>
+            <article class="stat-card stat-card-accent stat-card-link" data-dashboard-link="利润分析" tabindex="0">
+              <div class="stat-card-head"><span>本月业务利润</span><span class="stat-icon white" data-icon="wallet"></span></div>
+              <div class="stat-value">¥ 286,450</div>
+              <div class="stat-foot"><span class="trend trend-up light" data-icon="trending-up"></span><strong>18.2%</strong><span>较上月</span></div>
+            </article>
+          </section>
+
+          <section class="panel finance-summary-panel">
+            <div class="panel-header">
+              <div><h3>本月财务概览</h3><p>按当前已录入费用汇总</p></div>
+              <button class="link-button" data-dashboard-link="费用管理">查看费用明细 <span data-icon="arrow-right"></span></button>
+            </div>
+            <div class="finance-summary-grid">
+              <div class="finance-summary-item"><span class="finance-label"><i class="finance-dot income"></i>收入</span><strong>¥ 1,248,680</strong><small>较上月 <b>+14.6%</b></small></div>
+              <div class="finance-summary-item"><span class="finance-label"><i class="finance-dot expense"></i>支出</span><strong>¥ 962,230</strong><small>较上月 <b>+9.2%</b></small></div>
+              <div class="finance-summary-item"><span class="finance-label"><i class="finance-dot profit"></i>利润</span><strong>¥ 286,450</strong><small>利润率 <b>22.9%</b></small></div>
+              <div class="finance-mini-chart" aria-label="收入支出利润趋势"><span style="height:34%"></span><span style="height:49%"></span><span style="height:43%"></span><span style="height:67%"></span><span style="height:58%"></span><span style="height:86%"></span><span style="height:74%"></span><span style="height:96%"></span></div>
+            </div>
+          </section>
+
+          <section class="content-grid">
+            <article class="panel panel-progress">
+              <div class="panel-header">
+                <div><h3>业务流程概览</h3><p>当前托单在各节点的分布情况</p></div>
+                <button class="more-button" aria-label="更多操作"><span data-icon="more-horizontal"></span></button>
+              </div>
+              <div class="progress-layout">
+                <div class="donut-chart"><div class="donut-center"><strong>24</strong><span>进行中</span></div></div>
+                <div class="legend-list">
+                  <div class="legend-row"><span class="legend-color green"></span><span>已完成</span><strong>42%</strong></div>
+                  <div class="legend-row"><span class="legend-color blue"></span><span>进行中</span><strong>33%</strong></div>
+                  <div class="legend-row"><span class="legend-color orange"></span><span>待处理</span><strong>17%</strong></div>
+                  <div class="legend-row"><span class="legend-color gray"></span><span>异常</span><strong>8%</strong></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="panel panel-tasks">
+              <div class="panel-header">
+                <div><h3>今日待办</h3><p>需要你关注的业务事项</p></div>
+                <button class="link-button">查看全部 <span data-icon="arrow-right"></span></button>
+              </div>
+              <div class="task-list">
+                <button class="task-row" data-dashboard-link="业务总表"><span class="task-status task-status-orange"></span><span class="task-content"><strong>确认提单资料</strong><small>HYJ2612007 · 上海瀚源</small></span><span class="task-time">今天 10:30</span><span data-icon="chevron-right"></span></button>
+                <button class="task-row" data-dashboard-link="费用管理"><span class="task-status task-status-blue"></span><span class="task-content"><strong>录入海运费用</strong><small>HYJ2612005 · 安徽德系</small></span><span class="task-time">今天 13:00</span><span data-icon="chevron-right"></span></button>
+                <button class="task-row" data-dashboard-link="对帐销帐"><span class="task-status task-status-green"></span><span class="task-content"><strong>收款台账销账</strong><small>HYJ2612001 · 上海瀚源</small></span><span class="task-time">今天 16:30</span><span data-icon="chevron-right"></span></button>
+              </div>
+            </article>
+          </section>
+
+          <section class="panel activity-panel">
+            <div class="panel-header">
+              <div><h3>最近操作</h3><p>系统内最近发生的业务变更</p></div>
+              <button class="link-button">操作日志 <span data-icon="arrow-right"></span></button>
+            </div>
+            <div class="activity-table-wrap">
+              <table class="activity-table">
+                <thead><tr><th>业务对象</th><th>操作内容</th><th>操作人</th><th>时间</th><th>状态</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>HYJ2612007</strong></td><td>更新了费用明细</td><td>刘莉莉</td><td>09:42</td><td><span class="status-pill status-success">已保存</span></td></tr>
+                  <tr><td><strong>HYJ2612005</strong></td><td>确认了提单资料</td><td>刘莉莉</td><td>09:15</td><td><span class="status-pill status-success">已完成</span></td></tr>
+                  <tr><td><strong>HYJ2612001</strong></td><td>生成收费账单</td><td>王晓东</td><td>昨天 17:36</td><td><span class="status-pill status-pending">待对账</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+    <div class="mobile-overlay" id="mobileOverlay"></div>
+    <div class="toast" id="toast" role="status"></div>
+    <dialog id="demoDialog" class="panel"><h3>已退出工作台演示</h3><p>当前页面的临时数据仍会保留。</p><form method="dialog"><button class="button button-primary">重新进入</button></form></dialog>
+    <script src="operations.js"></script>
+    <script src="documents.js"></script>
+    <script src="inquiry.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
