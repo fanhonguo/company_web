@@ -517,8 +517,8 @@ function orderDetailMarkup(row) {
   const feeTable = (rows, partyLabel, emptyText) => `<div class="detail-fee-table-wrap"><table class="detail-fee-table"><thead><tr><th>序号</th><th>费用项目</th><th>费用名称</th><th>单价</th><th>数量</th><th>金额</th><th>单位</th><th>${partyLabel}</th><th>币种</th><th>汇率</th><th>折合本币</th><th>帐单号</th><th>备注</th><th>操作</th></tr></thead><tbody>${rows.length ? rows.map((expense, index) => `<tr><td>${index + 1}</td><td>${escapeText(expense.name || '-')}</td><td>${escapeText(expense.name || '-')}</td><td>${Number(expense.amount || 0).toLocaleString('zh-CN')}</td><td>${expense.qty || 1}</td><td>${Number(expense.amount || 0).toFixed(2)}</td><td>${expense.unit || '票'}</td><td>${escapeText(expense.contact || expense.customer || '-')}</td><td>${escapeText(expense.currency || 'CNY')}</td><td>${Number(expense.rate || 1).toFixed(2)}</td><td>${Number(expenseRowTotal(expense) || 0).toFixed(2)}</td><td>${escapeText(expense.billId || '-')}</td><td>${escapeText(expense.note || '')}</td><td><button type="button" class="detail-row-remove" aria-label="删除费用行">×</button></td></tr>`).join('') : `<tr><td colspan="14" class="detail-empty-cell">${emptyText}</td></tr>`}</tbody></table></div>`;
   return `
     <section class="page-heading order-page-heading">
-      <div><div class="eyebrow"><span class="eyebrow-line"></span> ORDER DETAIL</div><h1 id="pageTitle">${escapeText(row.number)}</h1><p id="pageSubtitle">维护订舱、运输、提单和费用资料。</p></div>
-      <div class="heading-actions order-view-actions"><button class="button button-secondary" data-action="back-orders">返回列表</button><button class="button button-secondary" data-action="tracking-page"><span data-icon="route"></span>节点跟踪</button><button class="button button-secondary" data-action="edit-order"><span data-icon="settings"></span>编辑订单</button><button class="button button-primary" data-action="save-detail"><span data-icon="check"></span>保存详情</button></div>
+      <div><div class="eyebrow"><span class="eyebrow-line"></span> ORDER DETAIL</div><h1 id="pageTitle">${escapeText(row.number)}</h1><p id="pageSubtitle">查看并维护订舱、运输、提单和费用资料。</p></div>
+      <div class="heading-actions order-view-actions"><button class="button button-secondary" data-action="back-orders">返回列表</button><button class="button button-secondary" data-action="tracking-page"><span data-icon="route"></span>节点跟踪</button><button class="button button-primary" data-action="save-detail"><span data-icon="check"></span>保存详情</button></div>
     </section>
     <section class="detail-summary panel"><div class="detail-summary-main"><span class="order-status ${statusClass(row.status)}"><i></i>${row.status}</span><strong>${escapeText(row.customer || '未填写客户')}</strong><span>操作员：${escapeText(row.operator || '未分配')} · 已完成 ${finished}/${nodes.length} 个节点</span></div><div class="detail-summary-route"><div><small>起运港</small><strong>${escapeText(row.origin || '-')}</strong></div><span data-icon="arrow-right"></span><div><small>目的港</small><strong>${escapeText(row.destination || '-')}</strong></div></div></section>
     <section class="order-detail-shell panel">
@@ -858,7 +858,7 @@ function businessRowMarkup(row) {
     const stickyClass = businessStickyClass(key);
     if (key === 'status') return `<td class="${stickyClass}" data-business-col="${key}"><span class="order-status ${statusClass(record[key])}"><i></i>${record[key]}</span></td>`;
     if (key === 'number') return `<td class="${stickyClass}" data-business-col="${key}"><button class="order-link" data-business-view="${record.number}">${record[key]}</button></td>`;
-    if (key === 'operation') return `<td class="${stickyClass}" data-business-col="${key}"><div class="row-actions"><button class="row-action" data-business-view="${record.number}">查看</button><button class="row-action" data-business-edit="${record.number}">编辑</button></div></td>`;
+    if (key === 'operation') return `<td class="${stickyClass}" data-business-col="${key}"><div class="row-actions"><button class="row-action" data-business-view="${record.number}">查看 / 编辑</button></div></td>`;
     return `<td class="${stickyClass}" data-business-col="${key}" title="${record[key] || ''}">${record[key] || '-'}</td>`;
   }).join('')}</tr>`;
 }
@@ -905,7 +905,6 @@ function initBusinessTable() {
   document.querySelector('[data-business-action="reset-columns"]').addEventListener('click', () => { document.querySelectorAll('[data-business-column-toggle]').forEach((checkbox) => { checkbox.checked = true; }); applyColumns(); showToast('已恢复默认列'); });
   document.querySelectorAll('[data-business-column-toggle]').forEach((checkbox) => checkbox.addEventListener('change', applyColumns));
   document.querySelectorAll('[data-business-view]').forEach((button) => button.addEventListener('click', () => openDetail(button.dataset.businessView)));
-  document.querySelectorAll('[data-business-edit]').forEach((button) => button.addEventListener('click', () => showOrderForm('edit', orderRows.find((row) => row.number === button.dataset.businessEdit), '业务总表')));
   try {
     const saved = JSON.parse(window.localStorage.getItem(filterStorageKey) || 'null');
     if (saved) { search.value = saved.search || ''; status.value = saved.status || '全部'; }
@@ -915,7 +914,6 @@ function initBusinessTable() {
 
 function initOrderDetail(row, returnPage) {
   document.querySelector('[data-action="back-orders"]').addEventListener('click', () => showPage(returnPage));
-  document.querySelector('[data-action="edit-order"]').addEventListener('click', () => showOrderForm('edit', row, returnPage));
   document.querySelector('[data-action="tracking-page"]').addEventListener('click', () => showTrackingPage(row.number));
   const tabs = [...contentArea.querySelectorAll('[data-detail-tab]')];
   const readDetail = () => {

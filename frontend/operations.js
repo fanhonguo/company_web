@@ -129,7 +129,7 @@ function mountGrid(panel, isOrder) {
           if (key === 'status') inner = statusPill(row.status);
           if (key === (isOrder ? 'number' : 'id')) inner = `<button class="order-link" data-open>${value}</button>`;
           if (key === 'operation') inner = isOrder
-            ? '<div class="row-actions"><button class="row-action" data-open>查看</button><button class="row-action" data-edit>编辑</button></div>'
+            ? '<div class="row-actions"><button class="row-action" data-open>查看 / 编辑</button></div>'
             : '<div class="row-actions"><button class="row-action" data-edit>编辑</button><button class="row-action" data-quote>导出报价单</button></div>';
           return `<td class="${sticky(key)}" rowspan="${perLine ? 1 : lines.length}" title="${key === 'operation' ? '' : value}">${inner}</td>`;
         }).join('');
@@ -243,7 +243,7 @@ function mountGrid(panel, isOrder) {
     const item = rows[button.closest('tr').dataset.index];
     if (!isOrder) return showInquiryEditor(item, button.hasAttribute('data-quote'));
     if (button.hasAttribute('data-open')) showOrderDetail(item.number);
-    else showOrderForm('edit', orderRows.find(row => row.number === item.number));
+    else showOrderDetail(item.number);
   };
   table.onchange = ({target}) => {
     const chosen = target.closest('thead') ? [...table.querySelectorAll('tbody tr[data-index]')] : [target.closest('tr')];
