@@ -139,7 +139,7 @@
 .rate-jump button { background: #f3f7fa; color: #506984; padding: 6px 10px; border-radius: 5px; }
 .rate-jump button:hover, .rate-jump button:focus-visible { color: #087d72; background: #e1f7f3; }
 .rate-scroll, .quote-lines { overflow-x: auto; overscroll-behavior-x: contain; }
-.rate-scroll { position: relative; border: 1px solid #e0e8f0; border-radius: 9px; scroll-padding-inline-start: 326px; }
+.rate-scroll { position: relative; border: 1px solid #e0e8f0; border-radius: 9px; scroll-padding-inline-start: 472px; }
 .rate-table, .quote-paper table { table-layout: fixed; border-spacing: 0; border-collapse: separate; color: #425a74; font-size: 12px; }
 .rate-table { width: 1860px; }
 .rate-table :is(th,td) { padding: 6px; background: #fff; border-right: 1px solid #e4eaf1; border-bottom: 1px solid #e4eaf1; }
@@ -153,9 +153,10 @@
 .rate-table .sale-head { color: #087e73; background: #dff5f1; }
 .rate-table .sale-cell { background: #f1fbfa; }
 .rate-table tbody tr:hover td { background: #f8fbfd; }
-.rate-table :is(thead tr:first-child,tbody tr) > :nth-child(-n+3) { position: sticky; z-index: 1; left: 0; }
+.rate-table :is(thead tr:first-child,tbody tr) > :nth-child(-n+4) { position: sticky; z-index: 1; left: 0; }
 .rate-table :is(thead tr:first-child,tbody tr) > :nth-child(2) { left: 126px; }
-.rate-table :is(thead tr:first-child,tbody tr) > :nth-child(3) { left: 192px; box-shadow: 5px 0 8px -6px #6f829b; }
+.rate-table :is(thead tr:first-child,tbody tr) > :nth-child(3) { left: 192px; box-shadow: none; }
+.rate-table :is(thead tr:first-child,tbody tr) > :nth-child(4) { left: 326px; box-shadow: 5px 0 8px -6px #6f829b; }
 .rate-type { display: flex; align-items: center; gap: 3px; }
 .rate-type button { background: transparent; color: #8a9db3; font-size: 17px; padding: 0 2px; }
 .rate-type button:hover { color: #d24c46; }
@@ -192,7 +193,7 @@
 @container (max-width: 685px) {
   .inquiry-editor [data-pane] { padding: 0 13px; }
   .rate-scroll { scroll-padding-inline-start: 126px; }
-  .rate-table :is(thead tr:first-child,tbody tr) > :is(:nth-child(2),:nth-child(3)) { position: static; box-shadow: none; }
+  .rate-table :is(thead tr:first-child,tbody tr) > :is(:nth-child(2),:nth-child(3),:nth-child(4)) { position: static; box-shadow: none; }
   .quote-info { grid-template-columns: 1fr; }
   .quote-switches label { flex-wrap: wrap; flex: 1; }
   .quote-paper label { grid-template-columns: 1fr; }
@@ -223,6 +224,8 @@
 .expense-table td .order-link { display: block; overflow: hidden; text-overflow: ellipsis; }
 .detail-container-table th:last-child, .detail-container-table td:last-child { border-right: 0; }
 .detail-container-table tr:last-child td { border-bottom: 0; }
+.flow-table th.inquiry-select-cell, .flow-table td.inquiry-select-cell { width: 34px; min-width: 34px; padding: 0; text-align: center; }
+.flow-table .inquiry-select-cell input { accent-color: var(--teal); }
 
 /* 费用页的收费、付费标题独立放在表格上方，表格区域只保留表头和数据。 */
 .order-detail-shell .detail-fee-section { margin-bottom: 18px; border: 0; background: transparent; }

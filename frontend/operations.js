@@ -78,7 +78,7 @@ function listGridShell(isOrder) {
 function mountGrid(panel, isOrder) {
   const table = panel.querySelector('table.flow-table');
   const defaults = isOrder ? orderColumns : inquiryColumns;
-  const fixed = key => key === 'operation' || (isOrder && lockedOrderColumns.has(key));
+  const fixed = key => key === 'operation' || (!isOrder && key === 'index') || (isOrder && lockedOrderColumns.has(key));
   const prefKey = 'freight-layout-' + table.id;
   let layout = defaults.slice(), widths = {}, hidden = new Set();
   try {
@@ -102,6 +102,7 @@ function mountGrid(panel, isOrder) {
   const [prev, next] = pager.querySelectorAll('button');
   let page = 1, rows = [], dragKey;
   const selected = new Set();
+  const selectionKey = row => isOrder ? row.number : row.id;
   function paint() {
     const pages = Math.max(1, Math.ceil(rows.length / +size.value));
     page = Math.max(1, Math.min(pages, page));
@@ -110,9 +111,13 @@ function mountGrid(panel, isOrder) {
     const cols = layout.filter(([key]) => !hidden.has(key));
     const colWidth = ([key,,width]) => fixed(key) ? width : Number(widths[key]) || width;
     // 显式设置总宽，避免浏览器将多余宽度分配给固定列。
-    table.style.width = (cols.reduce((sum,c) => sum + colWidth(c), isOrder ? 44 : 0)) + 'px';
+    table.style.width = (cols.reduce((sum,c) => sum + colWidth(c), isOrder ? 44 : 34)) + 'px';
     const sticky = key => isOrder ? orderStickyClass(key) : key === 'operation' ? 'sticky-right sticky-right-operation' : '';
-    const headers = cols.map(([key,label]) => `<th data-column="${key}" draggable="${!fixed(key)}" class="${sticky(key)}">${label}${fixed(key) ? '' : '<span class="resize-handle" title="拖动调整列宽"></span>'}</th>`).join('');
+    const inquirySelectHeader = '<th class="select-column inquiry-select-cell"><input type="checkbox" aria-label="选择全部询价"></th>';
+    const headers = cols.map(([key,label]) => {
+      const header = `<th data-column="${key}" draggable="${!fixed(key)}" class="${sticky(key)}">${label}${fixed(key) ? '' : '<span class="resize-handle" title="拖动调整列宽"></span>'}</th>`;
+      return !isOrder && key === 'index' ? header + inquirySelectHeader : header;
+    }).join('');
     const cells = items.map((row, i) => {
       const lines = isOrder ? [null] : row.lines;
       return lines.map((line, j) => {
@@ -130,18 +135,25 @@ function mountGrid(panel, isOrder) {
           if (key === (isOrder ? 'number' : 'id')) inner = `<button class="order-link" data-open>${value}</button>`;
           if (key === 'operation') inner = isOrder
             ? '<div class="row-actions"><button class="row-action" data-open>查看 / 编辑</button></div>'
-            : '<div class="row-actions"><button class="row-action" data-edit>编辑</button><button class="row-action" data-quote>导出报价单</button></div>';
-          return `<td class="${sticky(key)}" rowspan="${perLine ? 1 : lines.length}" title="${key === 'operation' ? '' : value}">${inner}</td>`;
+            : '<div class="row-actions"><button class="row-action" data-edit>编辑</button><button class="row-action" data-copy>复制</button></div>';
+          const cell = `<td class="${sticky(key)}" rowspan="${perLine ? 1 : lines.length}" title="${key === 'operation' ? '' : value}">${inner}</td>`;
+          const inquirySelect = !isOrder && key === 'index' && j === 0
+            ? `<td class="select-cell inquiry-select-cell" rowspan="${lines.length}"><input type="checkbox" class="inquiry-select" aria-label="选择 ${escapeText(row.id)}" ${selected.has(selectionKey(row)) ? 'checked' : ''}></td>`
+            : '';
+          return cell + inquirySelect;
         }).join('');
         return `<tr data-index="${offset+i}">${isOrder ? `<td class="select-cell sticky-left sticky-left-select"><input type="checkbox" class="order-select" aria-label="选择 ${escapeText(row.number)}" ${selected.has(row.number) ? 'checked' : ''}></td>` : ''}${content}</tr>`;
       }).join('');
     }).join('');
-    table.innerHTML = `<colgroup>${isOrder ? '<col class="select-column" style="width:44px">' : ''}${cols.map(c => `<col data-column="${c[0]}" style="width:${colWidth(c)}px">`).join('')}</colgroup>
+    const colMarkup = isOrder
+      ? `<col class="select-column" style="width:44px">${cols.map(c => `<col data-column="${c[0]}" style="width:${colWidth(c)}px">`).join('')}`
+      : `<col data-column="${cols[0][0]}" style="width:${colWidth(cols[0])}px"><col class="select-column inquiry-select-column" style="width:34px">${cols.slice(1).map(c => `<col data-column="${c[0]}" style="width:${colWidth(c)}px">`).join('')}`;
+    table.innerHTML = `<colgroup>${colMarkup}</colgroup>
       <thead><tr>${isOrder ? '<th class="select-column sticky-left sticky-left-select"><input type="checkbox" aria-label="选择全部订单"></th>' : ''}${headers}</tr></thead>
-      <tbody>${cells || `<tr><td colspan="${cols.length + Number(isOrder)}" class="detail-empty-cell">没有匹配的记录</td></tr>`}</tbody>`;
+      <tbody>${cells || `<tr><td colspan="${cols.length + 1 + Number(isOrder)}" class="detail-empty-cell">没有匹配的记录</td></tr>`}</tbody>`;
     const all = table.querySelector('thead input');
     if (all) {
-      const count = items.filter(row => selected.has(row.number)).length;
+      const count = items.filter(row => selected.has(selectionKey(row))).length;
       all.disabled = !items.length;
       all.checked = count > 0 && count === items.length;
       all.indeterminate = count > 0 && count < items.length;
@@ -241,7 +253,10 @@ function mountGrid(panel, isOrder) {
     const button = event.target.closest('button');
     if (!button) return;
     const item = rows[button.closest('tr').dataset.index];
-    if (!isOrder) return showInquiryEditor(item, button.hasAttribute('data-quote'));
+    if (!isOrder) {
+      if (button.hasAttribute('data-copy')) return copyInquiry(item);
+      return showInquiryEditor(item, button.hasAttribute('data-quote'));
+    }
     if (button.hasAttribute('data-open')) showOrderDetail(item.number);
     else showOrderDetail(item.number);
   };
@@ -249,8 +264,8 @@ function mountGrid(panel, isOrder) {
     const chosen = target.closest('thead') ? [...table.querySelectorAll('tbody tr[data-index]')] : [target.closest('tr')];
     for (const tr of chosen) {
       const row = rows[tr.dataset.index];
-      if (target.checked) selected.add(row.number);
-      else selected.delete(row.number);
+      if (target.checked) selected.add(selectionKey(row));
+      else selected.delete(selectionKey(row));
     }
     paint();
   };
@@ -261,7 +276,7 @@ function mountGrid(panel, isOrder) {
   return {
     update(items) { rows = items; page = 1; selected.clear(); paint(); },
     rows: () => rows,
-    selection: () => rows.filter(row => selected.has(row.number))
+    selection: () => rows.filter(row => selected.has(selectionKey(row)))
   };
 }
 

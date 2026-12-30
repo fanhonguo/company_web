@@ -6,6 +6,17 @@ function inquiryNumber(day) {
   return prefix + String(i).padStart(3,'0');
 }
 
+function copyInquiry(record) {
+  const today = localDay();
+  const copy = {
+    id: inquiryNumber(today), date: today, status: '待报价', customer: record.customer || '',
+    origin: record.origin || '', destination: record.destination || '', route: '', order: '', note: '', lines: [{}]
+  };
+  inquiryRows.unshift(copy);
+  showInquiryEditor(copy);
+  showToast('已生成新的询价单');
+}
+
 function comparisonTable(row) {
   return `<div class="panel-header comparison-heading">
       <div><h3>箱型与报价</h3><p>左侧填写客户运费报价，右侧记录订舱口给我们的价格。内部比价不进入客户报价单。</p></div>
@@ -152,8 +163,9 @@ function showInquiryEditor(record, openQuote = false) {
     if (record) Object.assign(record,fields);
     else inquiryRows.unshift(fields);
     inquiryRows.sort((a,b) => b.date.localeCompare(a.date));
-    showInquiries();
-    showToast('询价已保存');
+    document.querySelector('#pageSubtitle').textContent = fields.id;
+    breadcrumbCurrent.textContent = '询价管理 / 编辑询价';
+    showToast('询价已保存，当前页面保持不变');
   };
   switchPane(openQuote ? 'quote' : 'rates');
   renderIcons(contentArea);
