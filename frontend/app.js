@@ -239,17 +239,88 @@ function settingsPageMarkup() {
   </section>`;
 }
 
-// 已使用的资料直接从现有订单和费用中读取，新增记录与订单原型一样保留在当前会话。
-const directorySources = {
-  客户管理: ['客户名称', () => orderRows.map(row => row.customer)],
-  公司性质: ['公司性质', () => []],
-  港口管理: ['港口名称', () => orderRows.flatMap(row => [row.origin, row.transitPort, row.destination])],
-  船公司管理: ['船公司名称', () => orderRows.map(row => row.carrier)],
-  箱型管理: ['箱型', () => orderRows.map(row => row.containerType || row.boxes?.replace(/^\d+\s*[xX×]\s*/, ''))],
-  包装类型管理: ['包装类型', () => orderRows.map(row => row.packageType)],
-  船名管理: ['船名', () => orderRows.map(row => row.vessel)],
-  费用项目管理: ['费用项目', () => expenseRows.map(row => row.name)]
+// 资料中心按客户提供的基础资料结构配置字段，演示数据只用于前端预览，新增内容保留在当前会话。
+const masterDataDefinitions = {
+  客户管理: {
+    titleField: '公司简称',
+    columns: [
+      ['abbr', '公司简称', 135], ['fullName', '公司全称', 220], ['alias', '公司别名', 135],
+      ['nature', '公司性质', 115], ['markup', '加价幅度', 90], ['note', '备注', 180],
+      ['monthlySettlement', '月结', 75], ['hContractExpiry', 'H合同到期', 110],
+      ['jContractExpiry', 'J合同到期', 110], ['pinyin', '拼音码', 90], ['operation', '操作', 110]
+    ],
+    fields: [['公司简称', 'abbr'], ['公司全称', 'fullName'], ['公司别名', 'alias'], ['公司性质', 'nature'], ['加价幅度', 'markup'], ['备注', 'note'], ['月结', 'monthlySettlement'], ['H合同到期', 'hContractExpiry'], ['J合同到期', 'jContractExpiry'], ['拼音码', 'pinyin']],
+    rows: () => [
+      ['上海瀚源', '上海瀚源供应链有限公司', '瀚源', '贸易公司', '3%', '长期合作客户', '是', '2027-06-30', '2027-12-31', 'SHHY'],
+      ['安徽德系', '安徽德系机械制造有限公司', '德系机械', '制造企业', '2%', '月结客户', '是', '2027-03-31', '2027-09-30', 'AHDX'],
+      ['东海制造', '东海制造（上海）有限公司', '东海', '制造企业', '1.5%', '需提供正本提单', '否', '2027-02-28', '2027-08-31', 'DHCJ'],
+      ['华东机械', '华东机械进出口有限公司', '华东机械', '贸易公司', '2%', '新客户', '否', '2027-04-30', '2027-10-31', 'HDJX']
+    ]
+  },
+  公司性质: {
+    titleField: '公司性质',
+    columns: [['nature', '公司性质', 160], ['note', '备注', 240], ['usage', '使用次数', 100], ['operation', '操作', 110]],
+    fields: [['公司性质', 'nature'], ['备注', 'note'], ['使用次数', 'usage']],
+    rows: () => [['贸易公司', '从事进出口贸易的客户', '2'], ['制造企业', '生产制造型客户', '2'], ['货代公司', '国际货运代理及同行', '0'], ['供应商', '船公司、车队等服务供应商', '0']]
+  },
+  港口管理: {
+    titleField: '港口英文名',
+    columns: [['en', '港口英文名', 150], ['code', '港口代码', 105], ['cn', '港口中文名', 130], ['country', '港口国家', 115], ['route', '航线', 115], ['note', '备注', 180], ['operation', '操作', 110]],
+    fields: [['港口英文名', 'en'], ['港口代码', 'code'], ['港口中文名', 'cn'], ['港口国家', 'country'], ['航线', 'route'], ['备注', 'note']],
+    rows: () => [
+      ['SHANGHAI', 'CNSHA', '上海', '中国', '远东线', '外高桥 / 洋山港'],
+      ['QINGDAO', 'CNTAO', '青岛', '中国', '远东线', '前湾港'],
+      ['TORONTO', 'CATOR', '多伦多', '加拿大', '北美线', ''],
+      ['NEW YORK', 'USNYC', '纽约', '美国', '北美线', ''],
+      ['HAMBURG', 'DEHAM', '汉堡', '德国', '欧洲线', ''],
+      ['CHICAGO', 'USCHI', '芝加哥', '美国', '北美线', '内陆点']
+    ]
+  },
+  船公司管理: {
+    titleField: '船公司',
+    columns: [
+      ['carrier', '船公司', 105], ['englishName', '英文名', 135], ['chineseName', '中文名', 120], ['billPrefix', '提单开头', 105],
+      ['equipmentValidity', '设备单有效期', 120], ['releaseFee', '放单费', 90], ['manifest', '是否能发舱单', 105], ['vgm', '是否能发VGM', 105],
+      ['socHolder', 'SOC持箱人代码', 125], ['telexOriginal', '电放保证正本', 120], ['consolidationRule', '加拼关单号规则', 140],
+      ['overdueFeeTo', '超期费向谁收', 120], ['trackingUrl', '货物跟踪网址', 210], ['note', '备注', 160], ['operation', '操作', 110]
+    ],
+    fields: [['船公司', 'carrier'], ['英文名', 'englishName'], ['中文名', 'chineseName'], ['提单开头', 'billPrefix'], ['设备单有效期', 'equipmentValidity'], ['放单费', 'releaseFee'], ['是否能发舱单', 'manifest'], ['是否能发VGM', 'vgm'], ['SOC持箱人代码', 'socHolder'], ['电放保证正本', 'telexOriginal'], ['加拼关单号规则', 'consolidationRule'], ['超期费向谁收', 'overdueFeeTo'], ['货物跟踪网址', 'trackingUrl'], ['备注', 'note']],
+    rows: () => [
+      ['MSC', 'Mediterranean Shipping Company', '地中海航运', 'MSCU', '开船后30天', 'USD 35', '是', '是', 'MSK', '需要', '前缀+流水号', '收货人', 'https://www.msc.com/track-a-shipment', '演示船公司资料'],
+      ['CMA', 'CMA CGM', '法国达飞', 'CMDU', '开船后30天', 'USD 30', '是', '是', 'CMA', '需要', '前缀+年份+流水号', '收货人', 'https://www.cma-cgm.com/ebusiness/tracking', ''],
+      ['HMM', 'HMM Co., Ltd.', '现代商船', 'HMMU', '开船后30天', 'USD 35', '是', '是', 'HMM', '需要', '前缀+流水号', '收货人', 'https://www.hmm21.com/e-service/general/trackNTrace', ''],
+      ['YML', 'Yang Ming Marine Transport', '阳明海运', 'YMLU', '开船后30天', 'USD 30', '是', '是', 'YML', '需要', '前缀+流水号', '收货人', 'https://www.yangming.com/e-service/track_trace/track_trace_cargo', '']
+    ]
+  },
+  箱型管理: {
+    titleField: '箱型名称',
+    columns: [['name', '箱型名称', 120], ['carrierCode', '船公司代码', 120], ['carrier', '船公司', 120], ['size', '尺寸', 100], ['note', '备注', 190], ['operation', '操作', 110]],
+    fields: [['箱型名称', 'name'], ['船公司代码', 'carrierCode'], ['船公司', 'carrier'], ['尺寸', 'size'], ['备注', 'note']],
+    rows: () => [['20GP', 'MSK', 'Maersk', '20尺普柜', '标准干货箱'], ['40GP', 'MSK', 'Maersk', '40尺普柜', '标准干货箱'], ['40HQ', 'MSC', 'MSC', '40尺高柜', '常用高柜'], ['45HQ', 'CMA', 'CMA CGM', '45尺高柜', '超高柜']]
+  },
+  包装类型管理: {
+    titleField: '包装类型',
+    columns: [['type', '包装类型', 180], ['operation', '操作', 110]],
+    fields: [['包装类型', 'type']],
+    rows: () => [['纸箱'], ['木箱'], ['托盘'], ['袋装'], ['散装']]
+  },
+  船名管理: {
+    titleField: '英文名',
+    columns: [['englishName', '英文名', 190], ['shipNo', '船舶编号', 130], ['chineseName', '中文名', 150], ['operation', '操作', 110]],
+    fields: [['英文名', 'englishName'], ['船舶编号', 'shipNo'], ['中文名', 'chineseName']],
+    rows: () => [
+      ['A DAISEN', 'IMO 9876501', '大森轮'], ['COSCO FAITH', 'IMO 9781200', '中远信仰'], ['MSC PARIS', 'IMO 9758123', '地中海巴黎'],
+      ['HYUNDAI INTEGRAL', 'IMO 9704207', '现代整合'], ['YM TOGETHER', 'IMO 9823651', '阳明团结'], ['MAERSK YOSEMITE', 'IMO 9891530', '马士基优胜美地']
+    ]
+  },
+  费用项目管理: {
+    titleField: '费用项目',
+    columns: [['name', '费用项目', 160], ['code', '费用代码', 120], ['direction', '费用方向', 100], ['currency', '默认币种', 100], ['note', '备注', 220], ['operation', '操作', 110]],
+    fields: [['费用项目', 'name'], ['费用代码', 'code'], ['费用方向', 'direction'], ['默认币种', 'currency'], ['备注', 'note']],
+    rows: () => [['海运费', 'OCEAN', '支出', 'USD', '船公司主干运费'], ['客户海运费', 'AR-OCEAN', '收入', 'CNY', '向客户收取的海运费'], ['文件费', 'DOC', '支出', 'CNY', '船公司文件费'], ['拖车费', 'TRUCK', '支出', 'CNY', '起运港拖车服务费'], ['客户服务费', 'SERVICE', '收入', 'CNY', '综合服务费']]
+  }
 };
+const directorySources = masterDataDefinitions;
 const sessionRecords = new Map();
 
 function listHeading(title, caption, subtitle, actions = '') {
@@ -265,7 +336,11 @@ function fillRecordTable(records, emptyText) {
   body.replaceChildren();
   records.forEach(record => {
     const tr = body.insertRow();
-    record.forEach(value => { tr.insertCell().textContent = value || '—'; });
+    record.forEach(value => {
+      const cell = tr.insertCell();
+      if (value && typeof value === 'object' && Object.hasOwn(value, 'html')) cell.innerHTML = value.html;
+      else cell.textContent = value || '—';
+    });
   });
   if (!records.length) {
     const cell = body.insertRow().insertCell();
@@ -276,30 +351,34 @@ function fillRecordTable(records, emptyText) {
 }
 
 function showRecordList(pageName) {
-  const [field, source] = directorySources[pageName];
-  const labels = [field, '备注'];
+  const definition = masterDataDefinitions[pageName];
+  const columns = definition.columns;
+  const formFields = definition.fields;
+  const field = definition.titleField;
+  const labels = formFields.map(([label]) => label);
   const addLabel = '新增' + field;
   if (!sessionRecords.has(pageName)) sessionRecords.set(pageName, []);
   const added = sessionRecords.get(pageName);
-  const getRows = () => {
-    const known = new Set(added.map(record => record[0]));
-    const names = [...new Set(source().filter(Boolean))].filter(name => !known.has(name));
-    return [...added, ...names.map(name => [name, ''])];
-  };
+  let editingIndex = null;
+  const getRows = () => [
+    ...added.map((values, index) => ({ values, index, session: true })),
+    ...definition.rows().map(values => ({ values, index: -1, session: false }))
+  ];
+  const actionMarkup = (index, session) => `<div class="row-actions"><button type="button" class="row-action" data-record-edit="${index}" ${session ? '' : 'title="演示资料"'}>编辑</button><button type="button" class="row-action record-delete-action" data-record-delete="${index}" ${session ? '' : 'title="演示资料"'}>删除</button></div>`;
 
-  contentArea.innerHTML = listHeading(pageName, 'MASTER DATA', '查看和添加' + field + '。',
+  contentArea.innerHTML = listHeading(pageName, 'MASTER DATA', '维护' + pageName + '信息，字段与客户资料表保持一致。',
     `<button class="button button-primary" id="addRecord" aria-expanded="false" aria-controls="recordForm"><span data-icon="plus"></span>${addLabel}</button>`) +
     `<section class="panel business-panel">
       <div class="business-toolbar">
-        <div class="business-filter-group"><label>快速筛选<input type="search" placeholder="${field + ' / 备注'}"></label></div>
+        <div class="business-filter-group"><label>快速筛选<input type="search" placeholder="${labels.join(' / ')}"></label></div>
       </div>
       <form id="recordForm" hidden>
-        <div class="form-grid">${labels.map((label, i) => formInput(label, 'entry' + i, '', 'text', i === 0)).join('')}</div>
+        <div class="form-grid">${formFields.map(([label, key], i) => formInput(label, 'entry' + i, '', 'text', i === 0)).join('')}</div>
         <div class="form-actions"><button class="button button-secondary" type="button">取消</button><button class="button button-primary" type="submit">保存</button></div>
       </form>
       <div class="business-table-wrap"><table class="business-table record-table">
-        <colgroup>${labels.map((label, index) => `<col data-record-column="col${index}" style="width:${index ? 220 : 180}px">`).join('')}</colgroup>
-        <thead><tr>${labels.map((label, index) => `<th data-record-column="col${index}" draggable="true"><span class="table-head-label">${label}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`).join('')}</tr></thead><tbody></tbody>
+        <colgroup>${columns.map(([key, label, width]) => `<col data-record-column="${key}" style="width:${width}px">`).join('')}</colgroup>
+        <thead><tr>${columns.map(([key, label]) => `<th data-record-column="${key}" draggable="true"><span class="table-head-label">${label}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`).join('')}</tr></thead><tbody></tbody>
       </table></div>
       <div class="business-footer"><span id="recordCount" aria-live="polite"></span><span>新增记录仅在本次会话中保留</span></div>
     </section>`;
@@ -310,15 +389,31 @@ function showRecordList(pageName) {
   const fields = [...form.querySelectorAll('input')];
   const render = () => {
     const keyword = search.value.trim().toLowerCase();
-    const rows = getRows().filter(record => record.join(' ').toLowerCase().includes(keyword));
+    const visibleRows = getRows().filter(record => record.values.join(' ').toLowerCase().includes(keyword));
+    const rows = visibleRows.map(record => [...record.values, { html: actionMarkup(record.index, record.session) }]);
     fillRecordTable(rows, keyword ? '没有匹配的记录' : '暂无记录');
     enableColumnTableInteractions(contentArea.querySelector('.record-table'), { prefKey: `freight-record-${pageName}`, keyAttribute: 'data-record-column', minWidth: 80 });
-    contentArea.querySelector('#recordCount').textContent = `共 ${rows.length} 条记录`;
+    contentArea.querySelector('#recordCount').textContent = `共 ${visibleRows.length} 条记录`;
+    contentArea.querySelectorAll('[data-record-edit]').forEach(button => button.addEventListener('click', () => {
+      const index = Number(button.dataset.recordEdit);
+      if (index < 0) return showToast('演示资料暂不支持直接编辑');
+      editingIndex = index;
+      fields.forEach((input, fieldIndex) => { input.value = added[index]?.[fieldIndex] || ''; });
+      toggle(true);
+    }));
+    contentArea.querySelectorAll('[data-record-delete]').forEach(button => button.addEventListener('click', () => {
+      const index = Number(button.dataset.recordDelete);
+      if (index < 0) return showToast('演示资料暂不支持删除');
+      added.splice(index, 1);
+      if (editingIndex === index) editingIndex = null;
+      render();
+      showToast(field + '已删除');
+    }));
   };
   const toggle = open => {
     form.hidden = !open;
     add.setAttribute('aria-expanded', String(open));
-    if (!open) form.reset();
+    if (!open) { form.reset(); editingIndex = null; }
     (open ? fields[0] : add).focus();
   };
   search.addEventListener('input', render);
@@ -328,10 +423,11 @@ function showRecordList(pageName) {
     event.preventDefault();
     const values = fields.map(input => input.value.trim());
     if (!values[0]) return showToast('请填写' + labels[0]);
-    if (getRows().some(([name]) => name.toLowerCase() === values[0].toLowerCase())) {
+    if (getRows().some(record => record.values[0].toLowerCase() === values[0].toLowerCase() && record.index !== editingIndex)) {
       return showToast(field + '已存在');
     }
-    added.unshift(values);
+    if (editingIndex === null) added.unshift(values);
+    else added[editingIndex] = values;
     search.value = '';
     toggle(false);
     render();
