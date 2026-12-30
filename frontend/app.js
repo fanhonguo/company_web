@@ -298,7 +298,8 @@ function showRecordList(pageName) {
         <div class="form-actions"><button class="button button-secondary" type="button">取消</button><button class="button button-primary" type="submit">保存</button></div>
       </form>
       <div class="business-table-wrap"><table class="business-table record-table">
-        <thead><tr>${labels.map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody></tbody>
+        <colgroup>${labels.map((label, index) => `<col data-record-column="col${index}" style="width:${index ? 220 : 180}px">`).join('')}</colgroup>
+        <thead><tr>${labels.map((label, index) => `<th data-record-column="col${index}" draggable="true"><span class="table-head-label">${label}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`).join('')}</tr></thead><tbody></tbody>
       </table></div>
       <div class="business-footer"><span id="recordCount" aria-live="polite"></span><span>新增记录仅在本次会话中保留</span></div>
     </section>`;
@@ -311,6 +312,7 @@ function showRecordList(pageName) {
     const keyword = search.value.trim().toLowerCase();
     const rows = getRows().filter(record => record.join(' ').toLowerCase().includes(keyword));
     fillRecordTable(rows, keyword ? '没有匹配的记录' : '暂无记录');
+    enableColumnTableInteractions(contentArea.querySelector('.record-table'), { prefKey: `freight-record-${pageName}`, keyAttribute: 'data-record-column', minWidth: 80 });
     contentArea.querySelector('#recordCount').textContent = `共 ${rows.length} 条记录`;
   };
   const toggle = open => {
@@ -364,7 +366,7 @@ function showProfitAnalysis() {
       <div class="expense-summary-card expense-summary-profit"><span>毛利合计</span><strong>¥ 0.00</strong></div>
     </div>
     <section class="panel business-panel"><div class="business-table-wrap">
-      <table class="business-table record-table profit-table"><thead><tr><th id="profitGroupHeading">客户</th><th>收入</th><th>支出</th><th>毛利</th></tr></thead><tbody></tbody></table>
+      <table class="business-table record-table profit-table"><colgroup><col data-profit-column="group" style="width:220px"><col data-profit-column="income" style="width:150px"><col data-profit-column="cost" style="width:150px"><col data-profit-column="profit" style="width:150px"></colgroup><thead><tr><th id="profitGroupHeading" data-profit-column="group" draggable="true"><span class="table-head-label">客户</span><span class="resize-handle" title="拖动调整列宽"></span></th><th data-profit-column="income" draggable="true"><span class="table-head-label">收入</span><span class="resize-handle" title="拖动调整列宽"></span></th><th data-profit-column="cost" draggable="true"><span class="table-head-label">支出</span><span class="resize-handle" title="拖动调整列宽"></span></th><th data-profit-column="profit" draggable="true"><span class="table-head-label">毛利</span><span class="resize-handle" title="拖动调整列宽"></span></th></tr></thead><tbody></tbody></table>
     </div></section>`;
   const dimension = contentArea.querySelector('#profitDimension');
   const subject = contentArea.querySelector('#profitSubject');
@@ -374,7 +376,7 @@ function showProfitAnalysis() {
   const renderSubjects = () => {
     const values = dimension.value === 'operator' ? operators : customers;
     subject.innerHTML = '<option value="">全部</option>' + values.map((value) => `<option value="${escapeText(value)}">${escapeText(value)}</option>`).join('');
-    contentArea.querySelector('#profitGroupHeading').textContent = dimension.value === 'operator' ? '销售员' : '客户';
+    contentArea.querySelector('#profitGroupHeading .table-head-label').textContent = dimension.value === 'operator' ? '销售员' : '客户';
   };
   const render = () => {
     const from = startDate.value || '0000-01-01';
@@ -399,6 +401,7 @@ function showProfitAnalysis() {
     summary[1].textContent = formatMoney(cost);
     summary[2].textContent = formatMoney(income - cost);
     fillRecordTable([...totals].map(([groupName, row]) => [groupName, formatMoney(row.income), formatMoney(row.cost), formatMoney(row.income - row.cost)]), '当前筛选范围暂无费用记录');
+    enableColumnTableInteractions(contentArea.querySelector('.profit-table'), { prefKey: 'freight-profit-table-layout', keyAttribute: 'data-profit-column', minWidth: 100 });
   };
   dimension.addEventListener('change', () => { renderSubjects(); render(); });
   subject.addEventListener('change', render);
@@ -545,16 +548,46 @@ function detailContainerRows(row) {
   }));
 }
 
+const expenseTableColumnDefs = [
+  ['rowNo', '行号', 70], ['reconciliationNo', '对账单号', 120], ['writeoffNo', '销账单号', 120], ['voucherNo', '凭证号', 145],
+  ['invoiceNo', '发票号', 110], ['invoiceDate', '开票日期', 110], ['customer', '客户', 130], ['expenseCode', '费用代码', 140],
+  ['qty', '数量', 80], ['unit', '单位', 100], ['amount', '单价', 110], ['currency', '币种', 80], ['rate', '汇率', 90],
+  ['total', '折本币金额', 130], ['unsettledAmount', '未销金额', 120], ['description', '描述', 200], ['direction', '收支', 80],
+  ['order', '托单号', 130], ['settlement', '结算', 80], ['billable', '计费', 80], ['operation', '操作', 90]
+];
+
+function expenseTableColgroupMarkup() {
+  return `<col class="expense-select-column" style="width:44px">${expenseTableColumnDefs.map(([key,, width]) => `<col data-expense-column="${key}" style="width:${width}px">`).join('')}`;
+}
+
+function expenseTableHeaderMarkup(selectMarkup) {
+  return `<tr><th class="expense-select-column">${selectMarkup}</th>${expenseTableColumnDefs.map(([key, label]) => `<th data-expense-column="${key}" draggable="true"${key === 'operation' ? ' class="sticky-right sticky-right-operation"' : ''}><span class="table-head-label">${label}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`).join('')}</tr>`;
+}
+
 function detailExpenseTableMarkup(rows, selectKey, emptyText) {
-  const colgroup = '<col style="width:44px"><col style="width:70px"><col style="width:120px"><col style="width:120px"><col style="width:145px"><col style="width:110px"><col style="width:110px"><col style="width:130px"><col style="width:140px"><col style="width:80px"><col style="width:100px"><col style="width:110px"><col style="width:80px"><col style="width:90px"><col style="width:130px"><col style="width:120px"><col style="width:200px"><col style="width:80px"><col style="width:130px"><col style="width:80px"><col style="width:80px"><col style="width:90px">';
-  const headers = ['行号', '对账单号', '销账单号', '凭证号', '发票号', '开票日期', '客户', '费用代码', '数量', '单位', '单价', '币种', '汇率', '折本币金额', '未销金额', '描述', '收支', '托单号', '结算', '计费', '操作'];
+  const colgroup = expenseTableColgroupMarkup();
+  const headers = expenseTableColumnDefs.map(([, label]) => label);
   const body = rows.length ? rows.map((expense, index) => {
     const rowNo = expense.rowNo ?? ((index + 1) * 10);
     const expenseCode = expense.expenseCode || expense.name || '-';
     const description = expense.description || expense.note || '-';
     return `<tr><td class="expense-select-column"><input type="checkbox" class="detail-expense-select" data-detail-expense-select="${escapeText(expense.id)}" aria-label="选择 ${escapeText(expenseCode)}"></td><td>${rowNo}</td><td>${escapeText(expense.reconciliationNo || '-')}</td><td>${escapeText(expense.writeoffNo || '-')}</td><td>${escapeText(expense.voucherNo || '-')}</td><td>${escapeText(expense.invoiceNo || '-')}</td><td>${escapeText(expense.invoiceDate || '-')}</td><td>${escapeText(expense.customer || '-')}</td><td><strong>${escapeText(expenseCode)}</strong></td><td>${Number(expense.qty || 0).toFixed(2)}</td><td>${escapeText(expense.unit || 'BILL')}</td><td>${formatExpenseNumber(expense.amount)}</td><td>${escapeText(expense.currency || 'CNY')}</td><td>${Number(expense.rate || 1).toFixed(4)}</td><td><strong>${formatExpenseNumber(expenseRowTotal(expense))}</strong></td><td>${formatExpenseNumber(expenseUnsettledAmount(expense))}</td><td title="${escapeText(description)}">${escapeText(description)}</td><td><span class="expense-direction ${expenseDirectionClass(expense.direction)}">${escapeText(expense.direction || '-')}</span></td><td>${escapeText(expense.order || '-')}</td><td>${escapeText(expense.settlement || '-')}</td><td><span class="billable-tag ${expense.billable === '是' ? 'is-billable' : ''}">${escapeText(expense.billable || '-')}</span></td><td class="sticky-right sticky-right-operation"><button type="button" class="row-action" data-detail-expense-edit="${escapeText(expense.id)}">编辑</button></td></tr>`;
   }).join('') : `<tr><td colspan="22" class="detail-empty-cell">${emptyText}</td></tr>`;
-  return `<div class="detail-fee-table-wrap"><table class="data-table expense-table detail-expense-table" data-detail-expense-table="${selectKey}"><colgroup>${colgroup}</colgroup><thead><tr><th class="expense-select-column"><input type="checkbox" data-detail-expense-select-all="${selectKey}" aria-label="选择全部${selectKey === 'income' ? '收费' : '付费'}"></th>${headers.map((header, index) => `<th${index === headers.length - 1 ? ' class="sticky-right sticky-right-operation"' : ''}>${header}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="detail-fee-table-wrap"><table class="data-table expense-table detail-expense-table" data-detail-expense-table="${selectKey}"><colgroup>${colgroup}</colgroup><thead>${expenseTableHeaderMarkup(`<input type="checkbox" data-detail-expense-select-all="${selectKey}" aria-label="选择全部${selectKey === 'income' ? '收费' : '付费'}">`)}</thead><tbody>${body}</tbody></table></div>`;
+}
+
+function detailExpenseInlineRowMarkup(direction, row) {
+  const directionLabel = direction === '收入' ? '收入' : '支出';
+  const input = (key, value = '', type = 'text', placeholder = '') => `<input class="detail-inline-input" data-inline-field="${key}" type="${type}" value="${escapeText(value)}"${placeholder ? ` placeholder="${escapeText(placeholder)}"` : ''}>`;
+  const select = (key, options, value = '') => `<select class="detail-inline-select" data-inline-field="${key}">${options.map((option) => `<option value="${escapeText(option)}"${option === value ? ' selected' : ''}>${escapeText(option || '请选择')}</option>`).join('')}</select>`;
+  return `<tr class="detail-inline-expense-row" data-detail-inline-expense="${direction === '收入' ? 'income' : 'outgoing'}">
+    <td class="expense-select-column">—</td>
+    <td><span class="detail-inline-new">新增</span></td><td>—</td><td>—</td><td>—</td><td>—</td><td>${input('invoiceDate', '', 'date')}</td>
+    <td>${input('customer', row.customer || '')}</td><td>${input('expenseName', '', 'text', '费用名称')}</td><td>${input('qty', '1', 'number')}</td><td>${input('unit', 'BILL')}</td><td>${input('amount', '', 'number', '金额')}</td>
+    <td>${select('currency', ['CNY', 'USD', 'EUR'], 'CNY')}</td><td>${input('rate', '1', 'number')}</td><td><span class="detail-inline-calculated">保存后计算</span></td><td>—</td><td>${input('description', '', 'text', '描述')}</td>
+    <td><span class="expense-direction ${expenseDirectionClass(directionLabel)}">${directionLabel}</span></td><td>${escapeText(row.number || '-')}</td><td>${select('settlement', ['', '月结', '票结', '预付'], '')}</td><td>${select('billable', ['是', '否'], '是')}</td>
+    <td class="sticky-right sticky-right-operation"><div class="detail-inline-actions"><button type="button" class="row-action" data-inline-save>保存</button><button type="button" class="row-action detail-inline-cancel" data-inline-cancel>取消</button></div></td>
+  </tr>`;
 }
 
 function orderDetailMarkup(row) {
@@ -709,6 +742,137 @@ function formatMoney(value, currency = 'CNY') {
   return `${prefix} ${Number(value || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function enableColumnTableInteractions(table, { prefKey, keyAttribute = 'data-table-column', minWidth = 64, fixedKeys = [] } = {}) {
+  if (!table) return;
+  const headerSelector = `th[${keyAttribute}]`;
+  const headers = [...table.querySelectorAll(`thead ${headerSelector}`)];
+  if (!headers.length) return;
+  const keyOf = (header) => header.getAttribute(keyAttribute);
+  const baseKeys = headers.map(keyOf);
+  const fixedSet = new Set(fixedKeys);
+  let layout = baseKeys.slice();
+  let widths = {};
+  let sortKey = '';
+  let sortDir = 1;
+  let dragKey = '';
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(prefKey) || '{}');
+    if (Array.isArray(saved.order)) layout = saved.order.filter((key) => baseKeys.includes(key));
+    layout = [...layout, ...baseKeys.filter((key) => !layout.includes(key))];
+    widths = saved.widths || {};
+  } catch (error) { /* 当前页面继续使用默认布局 */ }
+  const fixedTokens = [...table.querySelectorAll('thead tr:first-child th')].map((header, index) => keyOf(header) || `fixed:${index}`).filter((token) => token.startsWith('fixed:'));
+  let currentTokens = [...table.querySelectorAll('thead tr:first-child th')].map((header, index) => keyOf(header) || `fixed:${index}`);
+  const columnFor = (key) => table.querySelector(`col[${keyAttribute}="${CSS.escape(key)}"]`);
+  const save = () => {
+    try { window.localStorage.setItem(prefKey, JSON.stringify({ order: layout, widths })); } catch (error) { /* 禁用本地存储时保留当前会话状态 */ }
+  };
+  const reorderChildren = (parent, tokenOrder) => {
+    const children = [...parent.children];
+    if (children.length !== currentTokens.length) return;
+    const lookup = new Map(currentTokens.map((token, index) => [token, children[index]]));
+    tokenOrder.forEach((token) => { const child = lookup.get(token); if (child) parent.appendChild(child); });
+  };
+  const applyLayout = () => {
+    const tokenOrder = [...fixedTokens, ...layout.filter((key) => !fixedTokens.includes(key))];
+    table.querySelectorAll('thead tr, tbody tr').forEach((row) => reorderChildren(row, tokenOrder));
+    const colgroup = table.querySelector('colgroup');
+    if (colgroup) reorderChildren(colgroup, tokenOrder);
+    currentTokens = tokenOrder;
+    layout.forEach((key) => {
+      const column = columnFor(key);
+      const header = table.querySelector(`thead ${headerSelector}[${keyAttribute}="${CSS.escape(key)}"]`);
+      const fallback = Number(header?.offsetWidth) || 90;
+      if (column) column.style.width = `${Number(widths[key]) || fallback}px`;
+    });
+    const total = [...table.querySelectorAll('colgroup col')].reduce((sum, col) => sum + (Number.parseFloat(col.style.width) || col.offsetWidth || 90), 0);
+    table.style.width = `${Math.max(total, table.parentElement?.clientWidth || 0)}px`;
+  };
+  const updateSortUI = () => {
+    table.querySelectorAll(headerSelector).forEach((header) => {
+      const label = header.querySelector('.table-head-label') || header;
+      label.querySelector('.table-sort-indicator')?.remove();
+      const key = keyOf(header);
+      const sorted = key === sortKey;
+      header.setAttribute('aria-sort', sorted ? (sortDir === 1 ? 'ascending' : 'descending') : 'none');
+      if (sorted) label.insertAdjacentHTML('beforeend', `<span class="table-sort-indicator" aria-hidden="true">${sortDir === 1 ? ' ↑' : ' ↓'}</span>`);
+    });
+  };
+  const sortRows = () => {
+    if (!sortKey) return;
+    const index = currentTokens.indexOf(sortKey);
+    if (index < 0) return;
+    const tbody = table.querySelector('tbody');
+    const rows = [...tbody.querySelectorAll('tr')].filter((row) => !row.classList.contains('detail-inline-expense-row') && !row.querySelector('.detail-empty-cell'));
+    rows.sort((left, right) => String(left.children[index]?.textContent || '').localeCompare(String(right.children[index]?.textContent || ''), 'zh-CN', { numeric: true, sensitivity: 'base' }) * sortDir);
+    rows.forEach((row) => tbody.appendChild(row));
+    tbody.querySelectorAll('.detail-inline-expense-row').forEach((row) => tbody.appendChild(row));
+  };
+  table.onclick = (event) => {
+    const header = event.target.closest(headerSelector);
+    if (!header || event.target.closest('.resize-handle')) return;
+    const key = keyOf(header);
+    if (fixedSet.has(key)) return;
+    sortDir = sortKey === key ? -sortDir : 1;
+    sortKey = key;
+    sortRows();
+    updateSortUI();
+  };
+  table.ondragstart = (event) => {
+    const header = event.target.closest(`${headerSelector}[draggable="true"]`);
+    if (!header || event.target.closest('.resize-handle')) return event.preventDefault();
+    dragKey = keyOf(header);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', dragKey);
+    header.classList.add('is-dragging');
+  };
+  table.ondragover = (event) => {
+    const target = event.target.closest(`${headerSelector}[draggable="true"]`);
+    if (!target || !dragKey) return;
+    event.preventDefault();
+    target.classList.add('is-drag-over');
+  };
+  table.ondragend = () => {
+    dragKey = '';
+    table.querySelectorAll('th').forEach((header) => header.classList.remove('is-dragging', 'is-drag-over'));
+  };
+  table.ondrop = (event) => {
+    event.preventDefault();
+    const target = event.target.closest(`${headerSelector}[draggable="true"]`);
+    if (!dragKey || !target || fixedSet.has(dragKey)) return;
+    const targetKey = keyOf(target);
+    if (fixedSet.has(dragKey) || fixedSet.has(targetKey) || dragKey === targetKey) return;
+    const movable = layout.filter((key) => !fixedSet.has(key));
+    const from = movable.indexOf(dragKey);
+    const to = movable.indexOf(targetKey);
+    if (from < 0 || to < 0) return;
+    movable.splice(to, 0, movable.splice(from, 1)[0]);
+    let movableIndex = 0;
+    layout = baseKeys.map((key) => fixedSet.has(key) ? key : movable[movableIndex++]);
+    dragKey = '';
+    applyLayout();
+    save();
+    table.querySelectorAll('th').forEach((header) => header.classList.remove('is-dragging', 'is-drag-over'));
+  };
+  table.onpointerdown = (event) => {
+    const handle = event.target.closest('.resize-handle');
+    if (!handle || event.button !== 0) return;
+    event.preventDefault();
+    const header = handle.closest('th');
+    const key = keyOf(header);
+    const column = columnFor(key);
+    if (!column) return;
+    const start = header.offsetWidth;
+    const x = event.clientX;
+    handle.setPointerCapture(event.pointerId);
+    handle.onpointermove = (moveEvent) => { widths[key] = Math.max(minWidth, start + moveEvent.clientX - x); column.style.width = `${widths[key]}px`; applyLayout(); };
+    handle.onlostpointercapture = () => { handle.onpointermove = null; save(); };
+  };
+  table.querySelectorAll(`${headerSelector}[draggable="true"]`).forEach((header) => { header.setAttribute('aria-sort', 'none'); });
+  applyLayout();
+  updateSortUI();
+}
+
 function expenseEditorMarkup(expense = {}) {
   const order = expense.order || orderRows[0]?.number || '';
   const customer = expense.customer || orderRows.find((row) => row.number === order)?.customer || '';
@@ -716,7 +880,7 @@ function expenseEditorMarkup(expense = {}) {
 }
 
 function expensePageMarkup() {
-  return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> EXPENSE MANAGEMENT</div><h1 id="pageTitle">费用管理</h1><p id="pageSubtitle">集中维护每票业务的收入、支出和费用明细。</p></div><div class="heading-actions"><button class="button button-secondary" data-expense-action="generate-pay"><span data-icon="receipt"></span>生成付费账单</button><button class="button button-primary" data-expense-action="generate-charge"><span data-icon="receipt"></span>生成收费账单</button></div></section><section class="expense-summary-grid"><div class="expense-summary-card"><span>本月收入</span><strong id="expenseIncomeTotal">¥ 0.00</strong><small>已计费收入合计</small></div><div class="expense-summary-card expense-summary-expense"><span>本月支出</span><strong id="expenseCostTotal">¥ 0.00</strong><small>已录入支出合计</small></div><div class="expense-summary-card expense-summary-profit"><span>当前利润</span><strong id="expenseProfitTotal">¥ 0.00</strong><small>收入减支出</small></div></section><section class="expense-panel panel"><div class="expense-toolbar"><div class="expense-filters"><label>关联托单<select id="expenseOrderFilter"><option value="">全部托单</option>${orderRows.map((row) => `<option value="${row.number}">${row.number}</option>`).join('')}</select></label><label>收支方向<select id="expenseDirectionFilter"><option value="">全部方向</option><option>收入</option><option>支出</option></select></label></div><div class="expense-toolbar-actions"><button class="toolbar-button" data-expense-action="refresh"><span data-icon="refresh"></span>刷新</button><button class="toolbar-button toolbar-primary" data-expense-action="new"><span data-icon="plus"></span>新增费用</button></div></div><div id="expenseEditorMount"></div><div class="expense-table-wrap"><table class="data-table expense-table" id="expenseTable"><colgroup><col style="width:44px"><col style="width:70px"><col style="width:120px"><col style="width:120px"><col style="width:145px"><col style="width:110px"><col style="width:110px"><col style="width:130px"><col style="width:140px"><col style="width:80px"><col style="width:100px"><col style="width:110px"><col style="width:80px"><col style="width:90px"><col style="width:130px"><col style="width:120px"><col style="width:200px"><col style="width:80px"><col style="width:130px"><col style="width:80px"><col style="width:80px"><col style="width:90px"></colgroup><thead><tr><th class="expense-select-column"><input type="checkbox" id="expenseSelectAll" aria-label="选择全部费用"></th><th>行号</th><th>对账单号</th><th>销账单号</th><th>凭证号</th><th>发票号</th><th>开票日期</th><th>客户</th><th>费用代码</th><th>数量</th><th>单位</th><th>单价</th><th>币种</th><th>汇率</th><th>折本币金额</th><th>未销金额</th><th>描述</th><th>收支</th><th>托单号</th><th>结算</th><th>计费</th><th class="sticky-right sticky-right-operation">操作</th></tr></thead><tbody></tbody></table></div><div class="expense-footer"><span>已选择 <strong id="expenseSelectedCount">0</strong> 条费用</span><span>选择费用后可生成收费或付费账单</span></div></section>`;
+  return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> EXPENSE MANAGEMENT</div><h1 id="pageTitle">费用管理</h1><p id="pageSubtitle">集中维护每票业务的收入、支出和费用明细。</p></div><div class="heading-actions"><button class="button button-secondary" data-expense-action="generate-pay"><span data-icon="receipt"></span>生成付费账单</button><button class="button button-primary" data-expense-action="generate-charge"><span data-icon="receipt"></span>生成收费账单</button></div></section><section class="expense-summary-grid"><div class="expense-summary-card"><span>本月收入</span><strong id="expenseIncomeTotal">¥ 0.00</strong><small>已计费收入合计</small></div><div class="expense-summary-card expense-summary-expense"><span>本月支出</span><strong id="expenseCostTotal">¥ 0.00</strong><small>已录入支出合计</small></div><div class="expense-summary-card expense-summary-profit"><span>当前利润</span><strong id="expenseProfitTotal">¥ 0.00</strong><small>收入减支出</small></div></section><section class="expense-panel panel"><div class="expense-toolbar"><div class="expense-filters"><label>关联托单<select id="expenseOrderFilter"><option value="">全部托单</option>${orderRows.map((row) => `<option value="${row.number}">${row.number}</option>`).join('')}</select></label><label>收支方向<select id="expenseDirectionFilter"><option value="">全部方向</option><option>收入</option><option>支出</option></select></label></div><div class="expense-toolbar-actions"><button class="toolbar-button" data-expense-action="refresh"><span data-icon="refresh"></span>刷新</button><button class="toolbar-button toolbar-primary" data-expense-action="new"><span data-icon="plus"></span>新增费用</button></div></div><div id="expenseEditorMount"></div><div class="expense-table-wrap"><table class="data-table expense-table" id="expenseTable"><colgroup>${expenseTableColgroupMarkup()}</colgroup><thead>${expenseTableHeaderMarkup('<input type="checkbox" id="expenseSelectAll" aria-label="选择全部费用">')}</thead><tbody></tbody></table></div><div class="expense-footer"><span>已选择 <strong id="expenseSelectedCount">0</strong> 条费用</span><span>选择费用后可生成收费或付费账单</span></div></section>`;
 }
 
 function expenseDirectionClass(direction) {
@@ -726,6 +890,7 @@ function expenseDirectionClass(direction) {
 function initExpensePage() {
   let activeFilter = { order: '', direction: '' };
   const tableBody = document.querySelector('#expenseTable tbody');
+  const expenseTable = document.querySelector('#expenseTable');
   const editorMount = document.querySelector('#expenseEditorMount');
   const renderTable = () => {
     const visible = expenseRows.filter((row) => (!activeFilter.order || row.order === activeFilter.order) && (!activeFilter.direction || row.direction === activeFilter.direction));
@@ -733,7 +898,11 @@ function initExpensePage() {
       const rowNo = row.rowNo ?? ((index + 1) * 10);
       const expenseCode = row.expenseCode || row.name || '-';
       const description = row.description || row.note || '-';
-      return `<tr><td class="expense-select-column"><input type="checkbox" class="expense-select" data-expense-id="${row.id}" aria-label="选择 ${expenseCode}"></td><td>${rowNo}</td><td>${row.reconciliationNo || '-'}</td><td>${row.writeoffNo || '-'}</td><td>${row.voucherNo || '-'}</td><td>${row.invoiceNo || '-'}</td><td>${row.invoiceDate || '-'}</td><td>${row.customer || '-'}</td><td><strong>${expenseCode}</strong></td><td>${Number(row.qty || 0).toFixed(2)}</td><td>${row.unit || 'BILL'}</td><td>${formatExpenseNumber(row.amount)}</td><td>${row.currency || 'CNY'}</td><td>${Number(row.rate || 1).toFixed(4)}</td><td><strong>${formatExpenseNumber(expenseRowTotal(row))}</strong></td><td>${formatExpenseNumber(expenseUnsettledAmount(row))}</td><td title="${description}">${description}</td><td><span class="expense-direction ${expenseDirectionClass(row.direction)}">${row.direction || '-'}</span></td><td><button class="order-link" data-expense-order="${row.order}">${row.order || '-'}</button></td><td>${row.settlement || '-'}</td><td><span class="billable-tag ${row.billable === '是' ? 'is-billable' : ''}">${row.billable || '-'}</span></td><td class="sticky-right sticky-right-operation"><button class="row-action" data-expense-edit="${row.id}">编辑</button></td></tr>`;
+      const cells = {
+        rowNo, reconciliationNo: row.reconciliationNo || '-', writeoffNo: row.writeoffNo || '-', voucherNo: row.voucherNo || '-', invoiceNo: row.invoiceNo || '-', invoiceDate: row.invoiceDate || '-', customer: row.customer || '-', expenseCode: `<strong>${escapeText(expenseCode)}</strong>`, qty: Number(row.qty || 0).toFixed(2), unit: row.unit || 'BILL', amount: formatExpenseNumber(row.amount), currency: row.currency || 'CNY', rate: Number(row.rate || 1).toFixed(4), total: `<strong>${formatExpenseNumber(expenseRowTotal(row))}</strong>`, unsettledAmount: formatExpenseNumber(expenseUnsettledAmount(row)), description: escapeText(description), direction: `<span class="expense-direction ${expenseDirectionClass(row.direction)}">${escapeText(row.direction || '-')}</span>`, order: `<button class="order-link" data-expense-order="${escapeText(row.order || '')}">${escapeText(row.order || '-')}</button>`, settlement: row.settlement || '-', billable: `<span class="billable-tag ${row.billable === '是' ? 'is-billable' : ''}">${escapeText(row.billable || '-')}</span>`, operation: `<button class="row-action" data-expense-edit="${escapeText(row.id)}">编辑</button>`
+      };
+      const keys = [...expenseTable.querySelectorAll('thead th[data-expense-column]')].map((header) => header.dataset.expenseColumn);
+      return `<tr><td class="expense-select-column"><input type="checkbox" class="expense-select" data-expense-id="${escapeText(row.id)}" aria-label="选择 ${escapeText(expenseCode)}"></td>${keys.map((key) => `<td${key === 'operation' ? ' class="sticky-right sticky-right-operation"' : ''}${key === 'description' ? ` title="${escapeText(description)}"` : ''}>${cells[key] ?? '-'}</td>`).join('')}</tr>`;
     }).join('');
     document.querySelector('#expenseSelectedCount').textContent = document.querySelectorAll('.expense-select:checked').length;
     document.querySelectorAll('.expense-select').forEach((checkbox) => checkbox.addEventListener('change', () => { document.querySelector('#expenseSelectedCount').textContent = document.querySelectorAll('.expense-select:checked').length; }));
@@ -780,7 +949,9 @@ function initExpensePage() {
   document.querySelector('[data-expense-action="generate-charge"]').addEventListener('click', () => createBill('收入'));
   document.querySelector('[data-expense-action="generate-pay"]').addEventListener('click', () => createBill('支出'));
   document.querySelector('#expenseSelectAll').addEventListener('change', (event) => { document.querySelectorAll('.expense-select').forEach((checkbox) => { checkbox.checked = event.target.checked; }); document.querySelector('#expenseSelectedCount').textContent = document.querySelectorAll('.expense-select:checked').length; });
-  renderTable(); updateSummary();
+  renderTable();
+  enableColumnTableInteractions(expenseTable, { prefKey: 'freight-expense-table-layout', keyAttribute: 'data-expense-column', minWidth: 64, fixedKeys: ['operation'] });
+  updateSummary();
 }
 
 function billStatusClass(status) {
@@ -802,34 +973,64 @@ function billingPageMarkup(selectedId) {
   const income = bills.filter((bill) => bill.direction === '收入').reduce((sum, bill) => sum + Number(bill.amount), 0);
   const cost = bills.filter((bill) => bill.direction === '支出').reduce((sum, bill) => sum + Number(bill.amount), 0);
   const colgroup = billingColumns.map(([key,,width]) => `<col data-billing-column="${key}" style="width:${width}px">`).join('');
-  const headers = billingColumns.map(([key,label]) => `<th data-billing-column="${key}"><span class="table-head-label">${label}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`).join('');
+  const headers = billingColumns.map(([key,label]) => `<th data-billing-column="${key}" draggable="true"><span class="table-head-label">${label}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`).join('');
   return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> BILLING CENTER</div><h1 id="pageTitle">帐单管理</h1><p id="pageSubtitle">从订单详情的费用页生成收费账单和付费账单。</p></div><div class="heading-actions"><button class="button button-secondary" data-billing-action="back-expense">返回订单列表</button><button class="button button-secondary" data-billing-action="generate-pay"><span data-icon="receipt"></span>付费账单</button><button class="button button-primary" data-billing-action="generate-charge"><span data-icon="receipt"></span>收费账单</button></div></section><section class="billing-summary-grid"><div><span>收费账单</span><strong>${formatMoney(income)}</strong><small>${bills.filter((bill) => bill.direction === '收入').length} 张账单</small></div><div><span>付费账单</span><strong>${formatMoney(cost)}</strong><small>${bills.filter((bill) => bill.direction === '支出').length} 张账单</small></div><div><span>待确认</span><strong>${bills.filter((bill) => bill.status === '待确认' || bill.status === '草稿').length}</strong><small>需要后续处理</small></div></section><section class="billing-shell panel"><div class="billing-toolbar"><div class="billing-tabs"><button class="billing-tab is-active" data-billing-filter="全部">全部 <span>${bills.length}</span></button><button class="billing-tab" data-billing-filter="收费账单">收费 <span>${bills.filter((bill) => bill.type === '收费账单').length}</span></button><button class="billing-tab" data-billing-filter="付费账单">付费 <span>${bills.filter((bill) => bill.type === '付费账单').length}</span></button><button class="billing-tab" data-billing-filter="待确认">待确认 <span>${bills.filter((bill) => bill.status === '待确认').length}</span></button></div><div class="billing-view-toggle"><button class="is-active" data-billing-view="split">收支分列</button><button data-billing-view="combined">收支合并</button></div></div><div class="billing-layout" id="billingLayout"><div class="billing-list"><table class="data-table billing-table" id="billingTable"><colgroup>${colgroup}</colgroup><thead><tr>${headers}</tr></thead><tbody></tbody></table></div><aside class="billing-detail billing-drawer" id="billingDetail" hidden></aside></div></section>`;
 }
 
 function initBillingPage(selectedId) {
   let activeFilter = '全部';
   let selected = bills.find((bill) => bill.id === selectedId) || null;
+  let layoutColumns = billingColumns.slice();
+  let sortKey = '';
+  let sortDir = 1;
+  let dragKey = '';
   const detail = document.querySelector('#billingDetail');
   const layout = document.querySelector('#billingLayout');
   const table = document.querySelector('#billingTable');
   const widths = {};
   const preferenceKey = 'freight-billing-layout';
-  try { Object.assign(widths, JSON.parse(window.localStorage.getItem(preferenceKey) || '{}')); } catch (error) { /* 使用默认列宽 */ }
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(preferenceKey) || '{}');
+    Object.assign(widths, saved.widths || saved);
+    if (Array.isArray(saved.order)) {
+      layoutColumns = saved.order.map((key) => billingColumns.find((column) => column[0] === key)).filter(Boolean);
+      layoutColumns = [...layoutColumns, ...billingColumns.filter(([key]) => !layoutColumns.some((column) => column[0] === key))];
+    }
+  } catch (error) { /* 使用默认列宽 */ }
   const applyWidths = () => {
-    billingColumns.forEach(([key,,width]) => { const col = table.querySelector(`col[data-billing-column="${key}"]`); if (col) col.style.width = `${Number(widths[key]) || width}px`; });
-    table.style.width = `${billingColumns.reduce((sum, [key,,width]) => sum + (Number(widths[key]) || width), 0)}px`;
+    layoutColumns.forEach(([key,,width]) => { const col = table.querySelector(`col[data-billing-column="${key}"]`); if (col) col.style.width = `${Number(widths[key]) || width}px`; });
+    table.style.width = `${layoutColumns.reduce((sum, [key,,width]) => sum + (Number(widths[key]) || width), 0)}px`;
   };
-  const saveWidths = () => window.localStorage.setItem(preferenceKey, JSON.stringify(widths));
+  const saveLayout = () => window.localStorage.setItem(preferenceKey, JSON.stringify({ order: layoutColumns.map(([key]) => key), widths }));
+  const renderHeader = () => {
+    table.querySelector('colgroup').innerHTML = layoutColumns.map(([key,,width]) => `<col data-billing-column="${key}" style="width:${Number(widths[key]) || width}px">`).join('');
+    table.querySelector('thead').innerHTML = `<tr>${layoutColumns.map(([key, label]) => {
+      const sorted = sortKey === key;
+      const direction = sorted ? `<span class="table-sort-indicator" aria-hidden="true">${sortDir === 1 ? '↑' : '↓'}</span>` : '';
+      return `<th data-billing-column="${key}" draggable="true" aria-sort="${sorted ? (sortDir === 1 ? 'ascending' : 'descending') : 'none'}"><span class="table-head-label">${label}${direction}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`;
+    }).join('')}</tr>`;
+  };
   const renderDetail = () => {
     detail.hidden = !selected;
     layout.classList.toggle('has-drawer', Boolean(selected));
     detail.innerHTML = billingDetailMarkup(selected);
     if (selected) { renderIcons(detail); bindBillingDetailActions(); }
   };
+  const cellMarkup = (bill, key) => {
+    if (key === 'id') return `<button class="bill-link" data-bill-id="${escapeText(bill.id)}">${escapeText(bill.id)}</button>`;
+    if (key === 'amount') return `<strong>${formatMoney(bill.amount, bill.currency)}</strong>`;
+    if (key === 'sourceCount') return `${Number(bill.sourceCount || 0)} 条`;
+    if (key === 'status') return `<span class="bill-status ${billStatusClass(bill.status)}">${escapeText(bill.status)}</span>`;
+    return escapeText(bill[key] ?? '-');
+  };
   const renderTable = () => {
-    const rows = bills.filter((bill) => activeFilter === '全部' || bill.type === activeFilter || bill.status === activeFilter);
-    table.querySelector('tbody').innerHTML = rows.map((bill) => `<tr class="${selected?.id === bill.id ? 'is-selected' : ''}" data-bill-id="${escapeText(bill.id)}"><td><button class="bill-link" data-bill-id="${escapeText(bill.id)}">${escapeText(bill.id)}</button></td><td>${escapeText(bill.type)}</td><td>${escapeText(bill.order)}</td><td>${escapeText(bill.customer)}</td><td><strong>${formatMoney(bill.amount, bill.currency)}</strong></td><td>${bill.sourceCount} 条</td><td><span class="bill-status ${billStatusClass(bill.status)}">${escapeText(bill.status)}</span></td><td>${escapeText(bill.date)}</td></tr>`).join('');
-    table.querySelectorAll('tbody tr').forEach((row) => row.addEventListener('click', () => { selected = bills.find((bill) => bill.id === row.dataset.billId) || selected; renderTable(); renderDetail(); }));
+    let rows = bills.filter((bill) => activeFilter === '全部' || bill.type === activeFilter || bill.status === activeFilter);
+    if (sortKey) rows = [...rows].sort((left, right) => {
+      const a = sortKey === 'amount' || sortKey === 'sourceCount' ? Number(left[sortKey] || 0) : String(left[sortKey] ?? '');
+      const b = sortKey === 'amount' || sortKey === 'sourceCount' ? Number(right[sortKey] || 0) : String(right[sortKey] ?? '');
+      return typeof a === 'number' ? (a - b) * sortDir : a.localeCompare(b, 'zh-CN', { numeric: true, sensitivity: 'base' }) * sortDir;
+    });
+    table.querySelector('tbody').innerHTML = rows.map((bill) => `<tr class="${selected?.id === bill.id ? 'is-selected' : ''}" data-bill-id="${escapeText(bill.id)}">${layoutColumns.map(([key]) => `<td>${cellMarkup(bill, key)}</td>`).join('')}</tr>`).join('');
   };
   const generateFromAll = (direction) => {
     const rows = expenseRows.filter((row) => row.direction === direction && !row.billId);
@@ -850,18 +1051,71 @@ function initBillingPage(selectedId) {
   document.querySelector('[data-billing-action="back-expense"]').addEventListener('click', () => showPage('订单管理'));
   document.querySelector('[data-billing-action="generate-charge"]').addEventListener('click', () => generateFromAll('收入'));
   document.querySelector('[data-billing-action="generate-pay"]').addEventListener('click', () => generateFromAll('支出'));
-  table.querySelectorAll('.resize-handle').forEach((handle) => {
-    handle.onpointerdown = (event) => {
-      const header = handle.closest('th');
+  table.onclick = (event) => {
+    const header = event.target.closest('th[data-billing-column]');
+    if (header && !event.target.closest('.resize-handle')) {
       const key = header.dataset.billingColumn;
-      const start = header.offsetWidth;
-      const x = event.clientX;
-      handle.setPointerCapture(event.pointerId);
-      handle.onpointermove = (moveEvent) => { widths[key] = Math.max(70, start + moveEvent.clientX - x); applyWidths(); };
-      handle.onlostpointercapture = () => { handle.onpointermove = null; saveWidths(); };
-    };
-  });
-  applyWidths(); renderTable(); renderDetail();
+      sortDir = sortKey === key ? -sortDir : 1;
+      sortKey = key;
+      renderHeader();
+      applyWidths();
+      renderTable();
+      return;
+    }
+    const row = event.target.closest('tbody tr[data-bill-id]');
+    if (row) {
+      selected = bills.find((bill) => bill.id === row.dataset.billId) || selected;
+      renderTable();
+      renderDetail();
+    }
+  };
+  table.ondragstart = (event) => {
+    const header = event.target.closest('th[draggable="true"]');
+    if (!header || event.target.closest('.resize-handle')) return event.preventDefault();
+    dragKey = header.dataset.billingColumn;
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', dragKey);
+    header.classList.add('is-dragging');
+  };
+  table.ondragover = (event) => {
+    const target = event.target.closest('th[draggable="true"]');
+    if (!target || !dragKey) return;
+    event.preventDefault();
+    target.classList.add('is-drag-over');
+  };
+  table.ondragend = () => {
+    dragKey = '';
+    table.querySelectorAll('th').forEach((header) => header.classList.remove('is-dragging', 'is-drag-over'));
+  };
+  table.ondrop = (event) => {
+    event.preventDefault();
+    const target = event.target.closest('th[draggable="true"]');
+    if (!dragKey || !target || dragKey === target.dataset.billingColumn) return;
+    const from = layoutColumns.findIndex(([key]) => key === dragKey);
+    const to = layoutColumns.findIndex(([key]) => key === target.dataset.billingColumn);
+    layoutColumns.splice(to, 0, layoutColumns.splice(from, 1)[0]);
+    dragKey = '';
+    saveLayout();
+    renderHeader();
+    applyWidths();
+    renderTable();
+  };
+  table.onpointerdown = (event) => {
+    const handle = event.target.closest('.resize-handle');
+    if (!handle || event.button !== 0) return;
+    event.preventDefault();
+    const header = handle.closest('th');
+    const key = header.dataset.billingColumn;
+    const start = header.offsetWidth;
+    const x = event.clientX;
+    handle.setPointerCapture(event.pointerId);
+    handle.onpointermove = (moveEvent) => { widths[key] = Math.max(70, start + moveEvent.clientX - x); applyWidths(); };
+    handle.onlostpointercapture = () => { handle.onpointermove = null; saveLayout(); };
+  };
+  renderHeader();
+  applyWidths();
+  renderTable();
+  renderDetail();
 }
 
 function showExpensePage() {
@@ -916,11 +1170,13 @@ function initReconciliationPage() {
   const renderTable = () => {
     let rows = tabRows();
     if (activeStatus) rows = rows.filter((row) => row.status === activeStatus || row.invoiceStatus === activeStatus);
-    let headers = [];
-    if (activeTab === '发票管理') headers = ['发票号', '账单号', '托单号', '客户', '金额', '状态', '开票日期', '操作'];
-    else if (activeTab === '销账记录') headers = ['记录号', '账单号', '托单号', '类型', '客户', '金额', '操作人', '日期'];
-    else headers = ['账单号', '托单号', activeTab === '收款台账' || activeTab === '付款台账' ? '往来方' : '客户', '金额', '到期日', '状态', '发票', '操作'];
-    table.querySelector('thead').innerHTML = `<tr>${headers.map((header) => `<th>${header}</th>`).join('')}</tr>`;
+    let headerDefs = [];
+    if (activeTab === '发票管理') headerDefs = [['id', '发票号'], ['bill', '账单号'], ['order', '托单号'], ['customer', '客户'], ['amount', '金额'], ['status', '状态'], ['issueDate', '开票日期'], ['operation', '操作']];
+    else if (activeTab === '销账记录') headerDefs = [['id', '记录号'], ['bill', '账单号'], ['order', '托单号'], ['type', '类型'], ['customer', '客户'], ['amount', '金额'], ['operator', '操作人'], ['date', '日期']];
+    else headerDefs = [['bill', '账单号'], ['order', '托单号'], ['account', activeTab === '收款台账' || activeTab === '付款台账' ? '往来方' : '客户'], ['amount', '金额'], ['dueDate', '到期日'], ['status', '状态'], ['invoiceStatus', '发票'], ['operation', '操作']];
+    table.querySelector('colgroup')?.remove();
+    table.insertAdjacentHTML('afterbegin', `<colgroup>${headerDefs.map(([key]) => `<col data-recon-column="${key}" style="width:110px">`).join('')}</colgroup>`);
+    table.querySelector('thead').innerHTML = `<tr>${headerDefs.map(([key, header]) => `<th data-recon-column="${key}" draggable="true"><span class="table-head-label">${header}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`).join('')}</tr>`;
     table.querySelector('tbody').innerHTML = rows.map((row) => {
       const kind = activeTab === '发票管理' ? 'invoice' : activeTab === '销账记录' ? 'writeoff' : 'recon';
       const action = kind === 'invoice' ? (row.status === '待签发' ? `<button class="row-action" data-recon-action="issue-invoice" data-recon-id="${row.id}" data-recon-kind="invoice">签发</button>` : row.status === '已签发' ? `<button class="row-action" data-recon-action="confirm-invoice" data-recon-id="${row.id}" data-recon-kind="invoice">确认</button>` : '<span class="recon-action-muted">已确认</span>') : kind === 'writeoff' ? '<span class="recon-action-muted">已记录</span>' : row.status === '未对账' ? `<button class="row-action" data-recon-action="reconcile" data-recon-id="${row.id}" data-recon-kind="recon">确认对账</button>` : row.status === '已对账' ? `<button class="row-action" data-recon-action="writeoff" data-recon-id="${row.id}" data-recon-kind="recon">销账</button>` : '<span class="recon-action-muted">已完成</span>';
@@ -931,6 +1187,7 @@ function initReconciliationPage() {
     table.querySelectorAll('tbody tr').forEach((row) => row.classList.toggle('is-selected', row.dataset.reconId === selected?.id));
     table.querySelectorAll('tbody tr').forEach((row) => row.addEventListener('click', () => { selectedKind = row.dataset.reconKind; selected = selectedKind === 'invoice' ? invoiceRows.find((item) => item.id === row.dataset.reconId) : selectedKind === 'writeoff' ? writeoffRows.find((item) => item.id === row.dataset.reconId) : reconciliationRows.find((item) => item.id === row.dataset.reconId); renderTable(); renderDetail(); }));
     table.querySelectorAll('[data-recon-action]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); handleAction(button.dataset.reconAction, button.dataset.reconId, button.dataset.reconKind); }));
+    enableColumnTableInteractions(table, { prefKey: `freight-reconciliation-${activeTab}`, keyAttribute: 'data-recon-column', minWidth: 70, fixedKeys: ['operation'] });
   };
   const setTab = (tab) => { activeTab = tab; document.querySelectorAll('[data-recon-tab]').forEach((item) => item.classList.toggle('is-active', item.dataset.reconTab === tab)); const rows = tabRows(); selectedKind = tab === '发票管理' ? 'invoice' : tab === '销账记录' ? 'writeoff' : 'recon'; selected = rows[0]; renderTable(); renderDetail(); };
   const handleAction = (action, id, kind) => {
@@ -981,7 +1238,7 @@ function businessRowMarkup(row) {
 
 function businessPageMarkup() {
   const colgroup = `<col class="business-select-column" style="width:42px">${businessColumns.map(([key, , width]) => `<col data-business-col="${key}" style="width:${width}px">`).join('')}`;
-  const headers = businessColumns.map(([key, label]) => `<th class="${businessStickyClass(key)}" data-business-col="${key}"><span class="table-head-label">${label}</span></th>`).join('');
+  const headers = businessColumns.map(([key, label]) => `<th class="${businessStickyClass(key)}" data-business-col="${key}" draggable="${!lockedBusinessColumns.has(key) && key !== 'operation'}"><span class="table-head-label">${label}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`).join('');
   return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> BUSINESS REGISTER</div><h1 id="pageTitle">业务总表</h1><p id="pageSubtitle">集中查看托单、船期、节点和业务备注。</p></div><div class="heading-actions order-view-actions"><button class="button button-secondary" data-business-action="orders">返回订单列表</button><button class="button button-secondary" data-business-action="save-filter"><span data-icon="check"></span>保存筛选</button><button class="button button-primary" data-business-action="export"><span data-icon="download"></span>导出业务记录</button></div></section><section class="business-panel panel"><div class="business-toolbar"><div class="business-filter-group"><label>快速筛选<input id="businessSearch" placeholder="托单号 / 客户 / 船名 / 备注"></label><label>状态<select id="businessStatus"><option value="全部">全部状态</option>${optionsFor(orderStatuses)}</select></label><button class="toolbar-button" data-business-action="refresh"><span data-icon="refresh"></span>刷新</button></div><div class="business-toolbar-actions"><button class="toolbar-button" data-business-action="column-picker"><span data-icon="table"></span>显示列</button><button class="toolbar-button" data-business-action="reset-columns">恢复默认列</button></div></div><div class="business-column-picker" id="businessColumnPicker" hidden><div class="column-picker-heading"><strong>显示列</strong><span>锁定列始终显示，其他字段可按需隐藏</span></div><div class="column-picker-options">${businessColumns.map(([key, label]) => `<label><input type="checkbox" data-business-column-toggle="${key}" ${lockedBusinessColumns.has(key) ? 'disabled' : ''} checked>${label}</label>`).join('')}</div></div><div class="business-table-wrap"><table class="business-table" id="businessTable"><colgroup>${colgroup}</colgroup><thead><tr><th class="business-select-column business-sticky-left business-sticky-select"><input type="checkbox" aria-label="选择全部业务记录"></th>${headers}</tr></thead><tbody>${orderRows.map(businessRowMarkup).join('')}</tbody></table></div><div class="business-footer"><span>共 <strong id="businessVisibleCount">${orderRows.length}</strong> 条业务记录</span><span>横向滚动可查看完整业务字段，左侧锁定状态、HYJ号和托运人</span></div></section>`;
 }
 
@@ -1026,6 +1283,7 @@ function initBusinessTable() {
     if (saved) { search.value = saved.search || ''; status.value = saved.status || '全部'; }
   } catch (error) { /* 本地存储不可用时继续使用当前筛选 */ }
   applyFilters(); applyColumns();
+  enableColumnTableInteractions(table, { prefKey: 'freight-business-table-layout', keyAttribute: 'data-business-col', minWidth: 64, fixedKeys: [...lockedBusinessColumns, 'operation'] });
 }
 
 function initOrderDetail(row, returnPage) {
@@ -1069,9 +1327,46 @@ function initOrderDetail(row, returnPage) {
       showToast(existing ? '费用已更新' : '费用已保存');
     });
   };
+  const appendInlineExpenseRow = (direction) => {
+    const table = contentArea.querySelector(`[data-detail-expense-table="${direction === '收入' ? 'income' : 'outgoing'}"]`);
+    const tbody = table?.querySelector('tbody');
+    if (!tbody) return;
+    tbody.querySelector('.detail-empty-cell')?.closest('tr')?.remove();
+    const inline = document.createElement('tbody');
+    inline.innerHTML = detailExpenseInlineRowMarkup(direction, row).trim();
+    const inlineRow = inline.firstElementChild;
+    tbody.appendChild(inlineRow);
+    const firstField = inlineRow.querySelector('[data-inline-field="customer"], [data-inline-field="expenseName"]');
+    firstField?.focus();
+    inlineRow.querySelector('[data-inline-cancel]')?.addEventListener('click', () => inlineRow.remove());
+    inlineRow.querySelector('[data-inline-save]')?.addEventListener('click', () => {
+      const values = Object.fromEntries([...inlineRow.querySelectorAll('[data-inline-field]')].map((field) => [field.dataset.inlineField, field.value.trim()]));
+      const amount = Number(values.amount);
+      const qty = Number(values.qty || 1);
+      if (!values.expenseName || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(qty) || qty <= 0) {
+        showToast('请填写费用名称、数量和有效金额');
+        return;
+      }
+      const rate = Number(values.rate || 1);
+      const nextRowNo = Math.max(0, ...expenseRows.map((item) => Number(item.rowNo) || 0)) + 10;
+      expenseRows.push({
+        id: `EXP-${String(expenseRows.length + 1).padStart(3, '0')}`,
+        rowNo: nextRowNo,
+        reconciliationNo: '', writeoffNo: '', voucherNo: '', invoiceNo: '', invoiceDate: values.invoiceDate || '',
+        order: row.number, customer: values.customer || row.customer || '', name: values.expenseName,
+        expenseCode: values.expenseName, direction, amount, currency: values.currency || 'CNY', rate: Number.isFinite(rate) && rate > 0 ? rate : 1,
+        qty, unit: values.unit || 'BILL', contact: values.customer || row.customer || '', settlement: values.settlement || '',
+        billable: values.billable || '是', note: values.description || '', description: values.description || '', date: localDay(),
+        unsettledAmount: amount * qty
+      });
+      showOrderDetail(row.number, returnPage);
+      contentArea.querySelector('[data-detail-tab="fee"]')?.click();
+      showToast(`${direction === '收入' ? '收费' : '付费'}费用已添加`);
+    });
+  };
   contentArea.querySelectorAll('[data-detail-add]').forEach((button) => button.onclick = () => {
     if (button.dataset.detailAdd === 'container') return showToast('箱封号行将在下一步接入编辑');
-    openExpenseEditor({}, button.dataset.detailAdd === 'income' ? '收入' : '支出');
+    appendInlineExpenseRow(button.dataset.detailAdd === 'income' ? '收入' : '支出');
   });
   contentArea.querySelectorAll('[data-detail-expense-edit]').forEach((button) => button.addEventListener('click', () => {
     const expense = expenseRows.find((item) => item.id === button.dataset.detailExpenseEdit);
@@ -1114,6 +1409,7 @@ function initOrderDetail(row, returnPage) {
     const node = trackingDataFor(row).find((item) => item.key === button.dataset.trackNode);
     showToast(`${node ? node.name : '业务'}节点${node?.status === '进行中' ? '已标记完成' : '详情已打开'}`);
   }));
+  contentArea.querySelectorAll('[data-detail-expense-table]').forEach((table) => enableColumnTableInteractions(table, { prefKey: `freight-detail-expense-${table.dataset.detailExpenseTable}`, keyAttribute: 'data-expense-column', minWidth: 64, fixedKeys: ['operation'] }));
 }
 
 function initOrderForm(mode, row, returnPage = '订单管理') {

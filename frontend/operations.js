@@ -100,14 +100,20 @@ function mountGrid(panel, isOrder) {
   const pageInput = pager.querySelector('input');
   const size = pager.querySelector('select');
   const [prev, next] = pager.querySelectorAll('button');
-  let page = 1, rows = [], dragKey;
+  let page = 1, rows = [], displayRows = [], dragKey, sortKey, sortDir = 1;
   const selected = new Set();
   const selectionKey = row => isOrder ? row.number : row.id;
   function paint() {
     const pages = Math.max(1, Math.ceil(rows.length / +size.value));
     page = Math.max(1, Math.min(pages, page));
     const offset = (page - 1) * +size.value;
-    const items = rows.slice(offset, offset + +size.value);
+    const ordered = sortKey ? [...rows].sort((a, b) => {
+      const left = String(sortKey === 'index' ? rows.indexOf(a) + 1 : a[sortKey] ?? '').toLowerCase();
+      const right = String(sortKey === 'index' ? rows.indexOf(b) + 1 : b[sortKey] ?? '').toLowerCase();
+      return left.localeCompare(right, 'zh-CN', { numeric: true, sensitivity: 'base' }) * sortDir;
+    }) : rows.slice();
+    displayRows = ordered;
+    const items = ordered.slice(offset, offset + +size.value);
     const cols = layout.filter(([key]) => !hidden.has(key));
     const colWidth = ([key,,width]) => fixed(key) ? width : Number(widths[key]) || width;
     // 显式设置总宽，避免浏览器将多余宽度分配给固定列。
@@ -115,7 +121,8 @@ function mountGrid(panel, isOrder) {
     const sticky = key => isOrder ? orderStickyClass(key) : key === 'operation' ? 'sticky-right sticky-right-operation' : '';
     const inquirySelectHeader = '<th class="select-column inquiry-select-cell"><input type="checkbox" aria-label="选择全部询价"></th>';
     const headers = cols.map(([key,label]) => {
-      const header = `<th data-column="${key}" draggable="${!fixed(key)}" class="${sticky(key)}">${label}${fixed(key) ? '' : '<span class="resize-handle" title="拖动调整列宽"></span>'}</th>`;
+      const direction = sortKey === key ? (sortDir === 1 ? ' ↑' : ' ↓') : '';
+      const header = `<th data-column="${key}" draggable="${!fixed(key)}" class="${sticky(key)}" aria-sort="${sortKey === key ? (sortDir === 1 ? 'ascending' : 'descending') : 'none'}">${label}${direction}${fixed(key) ? '' : '<span class="resize-handle" title="拖动调整列宽"></span>'}</th>`;
       return !isOrder && key === 'index' ? header + inquirySelectHeader : header;
     }).join('');
     const cells = items.map((row, i) => {
@@ -250,9 +257,20 @@ function mountGrid(panel, isOrder) {
     };
   };
   table.onclick = event => {
+    const header = event.target.closest('th[data-column]');
+    if (header && !event.target.closest('input,.resize-handle')) {
+      const key = header.dataset.column;
+      if (key !== 'operation') {
+        sortDir = sortKey === key ? -sortDir : 1;
+        sortKey = key;
+        page = 1;
+        paint();
+      }
+      return;
+    }
     const button = event.target.closest('button');
     if (!button) return;
-    const item = rows[button.closest('tr').dataset.index];
+    const item = displayRows[button.closest('tr').dataset.index];
     if (!isOrder) {
       if (button.hasAttribute('data-copy')) return copyInquiry(item);
       return showInquiryEditor(item, button.hasAttribute('data-quote'));
@@ -263,7 +281,7 @@ function mountGrid(panel, isOrder) {
   table.onchange = ({target}) => {
     const chosen = target.closest('thead') ? [...table.querySelectorAll('tbody tr[data-index]')] : [target.closest('tr')];
     for (const tr of chosen) {
-      const row = rows[tr.dataset.index];
+      const row = displayRows[tr.dataset.index];
       if (target.checked) selected.add(selectionKey(row));
       else selected.delete(selectionKey(row));
     }

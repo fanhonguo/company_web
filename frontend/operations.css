@@ -238,6 +238,25 @@
 .order-detail-shell .detail-fee-toolbar .button { min-height: 31px; padding: 0 10px; font-size: 10px; }
 .order-detail-shell .detail-fee-table-wrap { overflow-x: auto; border: 1px solid #edf0f4; background: #fff; }
 .order-detail-shell .detail-expense-table { width: max-content; min-width: 1980px; }
+.order-detail-shell .detail-expense-table .detail-inline-input, .order-detail-shell .detail-expense-table .detail-inline-select { width: 100%; min-width: 76px; height: 30px; padding: 0 7px; border: 1px solid #dfe5ed; border-radius: 5px; outline: none; color: #536375; font-size: 10px; background: #fff; }
+.order-detail-shell .detail-expense-table .detail-inline-input:focus, .order-detail-shell .detail-expense-table .detail-inline-select:focus { border-color: #8bd9d0; box-shadow: 0 0 0 2px rgba(22,183,163,.1); }
+.order-detail-shell .detail-expense-table .detail-inline-new { color: var(--teal-dark); font-weight: 700; }
+.order-detail-shell .detail-inline-actions { display: inline-flex; align-items: center; gap: 5px; }
+.order-detail-shell .detail-inline-actions .row-action { padding: 4px 6px; }
+.order-detail-shell .detail-inline-cancel { color: #8996a5; }
+.order-detail-shell .detail-expense-table .detail-inline-expense-row td { background: #f7fcfb; }
+.detail-expense-table th[draggable="true"], .billing-table th[draggable="true"], .expense-table th[draggable="true"], .business-table th[draggable="true"] { cursor: grab; }
+.detail-expense-table th[draggable="true"]:active, .billing-table th[draggable="true"]:active, .expense-table th[draggable="true"]:active, .business-table th[draggable="true"]:active { cursor: grabbing; }
+.detail-expense-table th.is-dragging, .billing-table th.is-dragging, .expense-table th.is-dragging, .business-table th.is-dragging { opacity: .45; }
+.detail-expense-table th.is-drag-over, .billing-table th.is-drag-over, .expense-table th.is-drag-over, .business-table th.is-drag-over { background: #e6f7f4; box-shadow: inset 2px 0 0 var(--teal); }
+.detail-expense-table .resize-handle, .expense-table .resize-handle, .business-table .resize-handle { touch-action: none; right: 0; }
+.recon-table th { position: relative; }
+.recon-table th[draggable="true"] { cursor: grab; }
+.recon-table th[draggable="true"]:active { cursor: grabbing; }
+.recon-table th.is-dragging { opacity: .45; }
+.recon-table th.is-drag-over { background: #e6f7f4; box-shadow: inset 2px 0 0 var(--teal); }
+.recon-table .resize-handle { touch-action: none; right: 0; }
+.table-sort-indicator { margin-left: 3px; color: var(--teal-dark); font-size: 10px; }
 .order-detail-shell .detail-fee-table { width: max-content; min-width: 1500px; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 .order-detail-shell .detail-fee-table th, .order-detail-shell .detail-fee-table td { position: relative; height: 47px; padding: 0 13px; border-right: 1px solid #edf0f4; border-bottom: 1px solid #edf0f4; color: #667588; font-size: 11px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .order-detail-shell .detail-fee-table th { height: 42px; color: #647386; font-size: 10px; font-weight: 700; background: #f7f9fb; user-select: none; }
