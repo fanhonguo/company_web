@@ -596,6 +596,7 @@ function orderDetailMarkup(row) {
       <section class="detail-tab-panel" data-detail-panel="fee">
         ${detailSectionBar('费用账单')}
         <div class="detail-fee-toolbar"><span>费用明细已按收支方向分开展示</span><div><button type="button" class="button button-secondary" data-detail-generate-bill="支出"><span data-icon="receipt"></span>生成付费账单</button><button type="button" class="button button-primary" data-detail-generate-bill="收入"><span data-icon="receipt"></span>生成收费账单</button></div></div>
+        <div id="detailExpenseEditorMount"></div>
         <div class="detail-fee-section"><div class="detail-fee-heading"><strong>收费（应收）</strong><div><span>提示：拖动表头可移动列，点击表头可排序</span><button type="button" class="button button-secondary" data-detail-add="income">+ 添加收费行</button></div></div>${detailExpenseTableMarkup(incomeExpenses, 'income', '当前托单暂无收费明细')}</div>
         <div class="detail-fee-section"><div class="detail-fee-heading"><strong>付费（应付）</strong><div><span>提示：拖动表头可移动列，点击表头可排序</span><button type="button" class="button button-secondary" data-detail-add="outgoing">+ 添加付费行</button></div></div>${detailExpenseTableMarkup(outgoingExpenses, 'outgoing', '当前托单暂无付费明细')}</div>
         <div class="detail-fee-summary"><div><small>收费合计（折本币）</small><strong>${incomeTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</strong></div><div><small>付费合计（折本币）</small><strong>${expenseTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</strong></div><div><small>预估毛利（折本币）</small><strong>${(incomeTotal - expenseTotal).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</strong></div></div>
@@ -966,14 +967,45 @@ function initOrderDetail(row, returnPage) {
   }
   tabs.forEach(tab => tab.onclick = () => selectTab(tab.dataset.detailTab));
   contentArea.querySelectorAll('[data-bill-export]').forEach(btn => btn.onclick = () => exportBill(readDetail(),btn.dataset.billExport));
-  contentArea.querySelectorAll('[data-detail-add]').forEach(button => button.onclick = () => showToast(`${button.dataset.detailAdd === 'container' ? '箱封号' : button.dataset.detailAdd === 'income' ? '收费' : '付费'}行将在下一步接入编辑`));
   contentArea.querySelectorAll('[data-detail-remove]').forEach(button => button.onclick = () => button.closest('tr')?.remove());
+  const expenseEditorMount = contentArea.querySelector('#detailExpenseEditorMount');
+  const closeExpenseEditor = () => { if (expenseEditorMount) expenseEditorMount.innerHTML = ''; };
+  const openExpenseEditor = (expense = {}, direction = '支出') => {
+    if (!expenseEditorMount) return;
+    expenseEditorMount.innerHTML = expenseEditorMarkup({ ...expense, order: row.number, customer: row.customer, direction: expense.direction || direction });
+    renderIcons(expenseEditorMount);
+    expenseEditorMount.querySelectorAll('[data-expense-action="close-editor"]').forEach((button) => button.addEventListener('click', closeExpenseEditor));
+    const form = expenseEditorMount.querySelector('#expenseForm');
+    const orderField = form.querySelector('[data-field="expenseOrder"]');
+    orderField.value = row.number;
+    orderField.disabled = true;
+    form.querySelector('[data-field="expenseCustomer"]').value = row.customer || '';
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const values = Object.fromEntries([...form.querySelectorAll('[data-field]')].map((field) => [field.dataset.field, field.value.trim()]));
+      if (!values.expenseName || !values.expenseAmount || Number(values.expenseAmount) <= 0) return showToast('请填写费用名称和有效金额');
+      const id = form.dataset.expenseId || `EXP-${String(expenseRows.length + 1).padStart(3, '0')}`;
+      const existing = expenseRows.find((item) => item.id === id);
+      const record = { id, rowNo: existing?.rowNo ?? ((expenseRows.length + 1) * 10), reconciliationNo: existing?.reconciliationNo || '', writeoffNo: existing?.writeoffNo || '', voucherNo: existing?.voucherNo || '', invoiceNo: existing?.invoiceNo || '', invoiceDate: existing?.invoiceDate || '', order: row.number, customer: row.customer, name: values.expenseName, expenseCode: existing?.expenseCode || values.expenseName, direction: values.expenseDirection, amount: Number(values.expenseAmount), currency: values.expenseCurrency, rate: Number(values.expenseRate || 1), qty: Number(values.expenseQty || 1), unit: existing?.unit || 'BILL', contact: values.expenseContact, settlement: values.expenseSettlement, billable: values.expenseBillable, note: values.expenseNote, description: values.expenseNote, unsettledAmount: existing?.unsettledAmount ?? (Number(values.expenseAmount) * Number(values.expenseQty || 1)) };
+      if (existing) Object.assign(existing, record); else expenseRows.unshift(record);
+      showOrderDetail(row.number, returnPage);
+      contentArea.querySelector('[data-detail-tab="fee"]').click();
+      showToast(existing ? '费用已更新' : '费用已保存');
+    });
+  };
+  contentArea.querySelectorAll('[data-detail-add]').forEach((button) => button.onclick = () => {
+    if (button.dataset.detailAdd === 'container') return showToast('箱封号行将在下一步接入编辑');
+    openExpenseEditor({}, button.dataset.detailAdd === 'income' ? '收入' : '支出');
+  });
+  contentArea.querySelectorAll('[data-detail-expense-edit]').forEach((button) => button.addEventListener('click', () => {
+    const expense = expenseRows.find((item) => item.id === button.dataset.detailExpenseEdit);
+    if (expense) openExpenseEditor(expense, expense.direction);
+  }));
   contentArea.querySelectorAll('[data-detail-expense-select-all]').forEach((selectAll) => {
     selectAll.addEventListener('change', () => {
       contentArea.querySelectorAll(`[data-detail-expense-table="${selectAll.dataset.detailExpenseSelectAll}"] .detail-expense-select`).forEach((checkbox) => { checkbox.checked = selectAll.checked; });
     });
   });
-  contentArea.querySelectorAll('[data-detail-expense-edit]').forEach((button) => button.addEventListener('click', () => showToast('费用编辑将在订单费用页中接入')));
   contentArea.querySelectorAll('[data-detail-generate-bill]').forEach((button) => button.addEventListener('click', () => {
     const direction = button.dataset.detailGenerateBill === '收入' ? '收入' : '支出';
     const selectedIds = [...contentArea.querySelectorAll('.detail-expense-select:checked')].map((checkbox) => checkbox.dataset.detailExpenseSelect);
