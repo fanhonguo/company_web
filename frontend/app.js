@@ -154,6 +154,8 @@ for (const row of orderRows) {
   row.cutOffTime = '18:00';
   row.billConfirm = row.status === '已签单' ? '已确认' : '待确认';
   row.billType = '正本提单';
+  row.mbl = row.mbl || row.bill || '';
+  row.hbl = row.hbl || '';
   row.dischargePort = row.destination;
   row.shipperDetail = row.customer;
   row.transportMode = 'CY-CY';
@@ -367,7 +369,7 @@ function showProfitAnalysis() {
   fillRecordTable([...totals].map(([number, row]) => [
     number, row.customer, formatMoney(row.income), formatMoney(row.cost), formatMoney(row.income - row.cost)
   ]), '暂无费用记录');
-  contentArea.querySelector('#viewExpenses').addEventListener('click', () => showPage('费用管理'));
+  contentArea.querySelector('#viewExpenses').addEventListener('click', () => { showPage('订单管理'); showToast('请在订单详情的费用页查看明细'); });
 }
 
 function formInput(label, key, value = '', type = 'text', required = false, wide = false) {
@@ -501,6 +503,18 @@ function detailContainerRows(row) {
   }));
 }
 
+function detailExpenseTableMarkup(rows, selectKey, emptyText) {
+  const colgroup = '<col style="width:44px"><col style="width:70px"><col style="width:120px"><col style="width:120px"><col style="width:145px"><col style="width:110px"><col style="width:110px"><col style="width:130px"><col style="width:140px"><col style="width:80px"><col style="width:100px"><col style="width:110px"><col style="width:80px"><col style="width:90px"><col style="width:130px"><col style="width:120px"><col style="width:200px"><col style="width:80px"><col style="width:130px"><col style="width:80px"><col style="width:80px"><col style="width:90px">';
+  const headers = ['行号', '对账单号', '销账单号', '凭证号', '发票号', '开票日期', '客户', '费用代码', '数量', '单位', '单价', '币种', '汇率', '折本币金额', '未销金额', '描述', '收支', '托单号', '结算', '计费', '操作'];
+  const body = rows.length ? rows.map((expense, index) => {
+    const rowNo = expense.rowNo ?? ((index + 1) * 10);
+    const expenseCode = expense.expenseCode || expense.name || '-';
+    const description = expense.description || expense.note || '-';
+    return `<tr><td class="expense-select-column"><input type="checkbox" class="detail-expense-select" data-detail-expense-select="${escapeText(expense.id)}" aria-label="选择 ${escapeText(expenseCode)}"></td><td>${rowNo}</td><td>${escapeText(expense.reconciliationNo || '-')}</td><td>${escapeText(expense.writeoffNo || '-')}</td><td>${escapeText(expense.voucherNo || '-')}</td><td>${escapeText(expense.invoiceNo || '-')}</td><td>${escapeText(expense.invoiceDate || '-')}</td><td>${escapeText(expense.customer || '-')}</td><td><strong>${escapeText(expenseCode)}</strong></td><td>${Number(expense.qty || 0).toFixed(2)}</td><td>${escapeText(expense.unit || 'BILL')}</td><td>${formatExpenseNumber(expense.amount)}</td><td>${escapeText(expense.currency || 'CNY')}</td><td>${Number(expense.rate || 1).toFixed(4)}</td><td><strong>${formatExpenseNumber(expenseRowTotal(expense))}</strong></td><td>${formatExpenseNumber(expenseUnsettledAmount(expense))}</td><td title="${escapeText(description)}">${escapeText(description)}</td><td><span class="expense-direction ${expenseDirectionClass(expense.direction)}">${escapeText(expense.direction || '-')}</span></td><td>${escapeText(expense.order || '-')}</td><td>${escapeText(expense.settlement || '-')}</td><td><span class="billable-tag ${expense.billable === '是' ? 'is-billable' : ''}">${escapeText(expense.billable || '-')}</span></td><td class="sticky-right sticky-right-operation"><button type="button" class="row-action" data-detail-expense-edit="${escapeText(expense.id)}">编辑</button></td></tr>`;
+  }).join('') : `<tr><td colspan="22" class="detail-empty-cell">${emptyText}</td></tr>`;
+  return `<div class="detail-fee-table-wrap"><table class="data-table expense-table detail-expense-table" data-detail-expense-table="${selectKey}"><colgroup>${colgroup}</colgroup><thead><tr><th class="expense-select-column"><input type="checkbox" data-detail-expense-select-all="${selectKey}" aria-label="选择全部${selectKey === 'income' ? '收费' : '付费'}"></th>${headers.map((header, index) => `<th${index === headers.length - 1 ? ' class="sticky-right sticky-right-operation"' : ''}>${header}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
 function orderDetailMarkup(row) {
   const nodes = trackingDataFor(row);
   const finished = nodes.filter((node) => node.status === '已完成').length;
@@ -514,7 +528,6 @@ function orderDetailMarkup(row) {
   const isSigned = row.status === '已签单';
   const gateStatus = row.status === '异常' ? '待核对' : isSigned ? '已进港' : '待进港';
   const pendingPanel = (key, title) => `<section class="detail-tab-panel" data-detail-panel="${key}">${detailPendingMarkup(title)}</section>`;
-  const feeTable = (rows, partyLabel, emptyText) => `<div class="detail-fee-table-wrap"><table class="data-table detail-fee-table"><colgroup><col style="width:70px"><col style="width:130px"><col style="width:130px"><col style="width:100px"><col style="width:80px"><col style="width:110px"><col style="width:80px"><col style="width:130px"><col style="width:80px"><col style="width:90px"><col style="width:130px"><col style="width:120px"><col style="width:180px"><col style="width:80px"></colgroup><thead><tr><th>序号</th><th>费用项目</th><th>费用名称</th><th>单价</th><th>数量</th><th>金额</th><th>单位</th><th>${partyLabel}</th><th>币种</th><th>汇率</th><th>折合本币</th><th>帐单号</th><th>备注</th><th class="sticky-right sticky-right-operation">操作</th></tr></thead><tbody>${rows.length ? rows.map((expense, index) => `<tr><td>${index + 1}</td><td>${escapeText(expense.name || '-')}</td><td>${escapeText(expense.name || '-')}</td><td>${Number(expense.amount || 0).toLocaleString('zh-CN')}</td><td>${expense.qty || 1}</td><td>${Number(expense.amount || 0).toFixed(2)}</td><td>${expense.unit || '票'}</td><td>${escapeText(expense.contact || expense.customer || '-')}</td><td>${escapeText(expense.currency || 'CNY')}</td><td>${Number(expense.rate || 1).toFixed(2)}</td><td>${Number(expenseRowTotal(expense) || 0).toFixed(2)}</td><td>${escapeText(expense.billId || '-')}</td><td>${escapeText(expense.note || '')}</td><td class="sticky-right sticky-right-operation"><button type="button" class="detail-row-remove" aria-label="删除费用行">×</button></td></tr>`).join('') : `<tr><td colspan="14" class="detail-empty-cell">${emptyText}</td></tr>`}</tbody></table></div>`;
   return `
     <section class="page-heading order-page-heading">
       <div><div class="eyebrow"><span class="eyebrow-line"></span> ORDER DETAIL</div><h1 id="pageTitle">${escapeText(row.number)}</h1><p id="pageSubtitle">查看并维护订舱、运输、提单和费用资料。</p></div>
@@ -541,6 +554,7 @@ function orderDetailMarkup(row) {
           ${input('订舱口','booking')}${input('订舱口编号','bookingCode')}
           ${input('订舱口费用','bookingFee')}${input('订舱口提单要求','bookingBillRequest')}
           ${input('船名','vessel')}${input('航次','voyage')}${input('船司','carrier')}${input('订舱号','bookingNumber')}
+          ${input('主单号MBL','mbl')}${input('分单号HBL','hbl')}
         </div>
         ${detailSectionBar('日期信息')}
         <div class="detail-form-grid">
@@ -549,7 +563,15 @@ function orderDetailMarkup(row) {
           ${input('实际开航日期','actualEtd')}${input('实际到港日期','actualEta')}
         </div>
       </section>
-      ${pendingPanel('agent', '车队/代理信息')}
+      <section class="detail-tab-panel" data-detail-panel="agent">
+        ${detailSectionBar('车队/代理信息')}
+        <div class="detail-form-grid">
+          ${input('车队 / 内装仓','fleet')}${input('司机 / 联系人','driver')}${input('联系电话','driverPhone')}
+          ${input('进港日期','gateDate')}${input('进港地址','gateAddress')}${input('司机箱封','driverSeal')}
+          ${input('目的港代理','destinationAgent')}${input('代理联系人','agentContact')}${input('代理电话','agentPhone')}
+          ${input('代理地址','agentAddress')}${input('港区信息','portInfo')}${detailTextareaField('代理备注','agentNote')}
+        </div>
+      </section>
       <section class="detail-tab-panel" data-detail-panel="bill">
         ${detailSectionBar('提单信息')}
         <div class="detail-large-form">
@@ -573,14 +595,17 @@ function orderDetailMarkup(row) {
       </section>
       <section class="detail-tab-panel" data-detail-panel="fee">
         ${detailSectionBar('费用账单')}
-        <div class="detail-fee-section"><div class="detail-fee-heading"><strong>收费（应收）</strong><div><span>提示：拖动表头可移动列，点击表头可排序</span><button type="button" class="button button-secondary" data-detail-add="income">+ 添加收费行</button></div></div>${feeTable(incomeExpenses, '客户', '当前托单暂无收费明细')}</div>
-        <div class="detail-fee-section"><div class="detail-fee-heading"><strong>付费（应付）</strong><div><span>提示：拖动表头可移动列，点击表头可排序</span><button type="button" class="button button-secondary" data-detail-add="outgoing">+ 添加付费行</button></div></div>${feeTable(outgoingExpenses, '供应商', '当前托单暂无付费明细')}</div>
+        <div class="detail-fee-toolbar"><span>费用明细已按收支方向分开展示</span><div><button type="button" class="button button-secondary" data-detail-generate-bill="支出"><span data-icon="receipt"></span>生成付费账单</button><button type="button" class="button button-primary" data-detail-generate-bill="收入"><span data-icon="receipt"></span>生成收费账单</button></div></div>
+        <div class="detail-fee-section"><div class="detail-fee-heading"><strong>收费（应收）</strong><div><span>提示：拖动表头可移动列，点击表头可排序</span><button type="button" class="button button-secondary" data-detail-add="income">+ 添加收费行</button></div></div>${detailExpenseTableMarkup(incomeExpenses, 'income', '当前托单暂无收费明细')}</div>
+        <div class="detail-fee-section"><div class="detail-fee-heading"><strong>付费（应付）</strong><div><span>提示：拖动表头可移动列，点击表头可排序</span><button type="button" class="button button-secondary" data-detail-add="outgoing">+ 添加付费行</button></div></div>${detailExpenseTableMarkup(outgoingExpenses, 'outgoing', '当前托单暂无付费明细')}</div>
         <div class="detail-fee-summary"><div><small>收费合计（折本币）</small><strong>${incomeTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</strong></div><div><small>付费合计（折本币）</small><strong>${expenseTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</strong></div><div><small>预估毛利（折本币）</small><strong>${(incomeTotal - expenseTotal).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}</strong></div></div>
       </section>
       <section class="detail-tab-panel" data-detail-panel="note">
         ${detailSectionBar('备注')}
-        ${detailPendingMarkup('备注')}
-        <textarea id="detailNote" class="detail-note-hidden" aria-label="业务备注">${escapeText(row.note)}</textarea>
+        <div class="detail-form-grid">
+          ${detailTextareaField('费用备注','feeNote',row.feeNote)}
+          ${detailTextareaField('内部备注','note',row.note)}
+        </div>
       </section>
     </section>`;
 }
@@ -728,7 +753,7 @@ function billingDetailMarkup(bill) {
 function billingPageMarkup(selectedId) {
   const income = bills.filter((bill) => bill.direction === '收入').reduce((sum, bill) => sum + Number(bill.amount), 0);
   const cost = bills.filter((bill) => bill.direction === '支出').reduce((sum, bill) => sum + Number(bill.amount), 0);
-  return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> BILLING CENTER</div><h1 id="pageTitle">帐单管理</h1><p id="pageSubtitle">从费用明细生成收费账单和付费账单。</p></div><div class="heading-actions"><button class="button button-secondary" data-billing-action="back-expense">返回费用管理</button><button class="button button-secondary" data-billing-action="generate-pay"><span data-icon="receipt"></span>付费账单</button><button class="button button-primary" data-billing-action="generate-charge"><span data-icon="receipt"></span>收费账单</button></div></section><section class="billing-summary-grid"><div><span>收费账单</span><strong>${formatMoney(income)}</strong><small>${bills.filter((bill) => bill.direction === '收入').length} 张账单</small></div><div><span>付费账单</span><strong>${formatMoney(cost)}</strong><small>${bills.filter((bill) => bill.direction === '支出').length} 张账单</small></div><div><span>待确认</span><strong>${bills.filter((bill) => bill.status === '待确认' || bill.status === '草稿').length}</strong><small>需要后续处理</small></div></section><section class="billing-shell panel"><div class="billing-toolbar"><div class="billing-tabs"><button class="billing-tab is-active" data-billing-filter="全部">全部 <span>${bills.length}</span></button><button class="billing-tab" data-billing-filter="收费账单">收费 <span>${bills.filter((bill) => bill.type === '收费账单').length}</span></button><button class="billing-tab" data-billing-filter="付费账单">付费 <span>${bills.filter((bill) => bill.type === '付费账单').length}</span></button><button class="billing-tab" data-billing-filter="待确认">待确认 <span>${bills.filter((bill) => bill.status === '待确认').length}</span></button></div><div class="billing-view-toggle"><button class="is-active" data-billing-view="split">收支分列</button><button data-billing-view="combined">收支合并</button></div></div><div class="billing-layout"><div class="billing-list"><table class="billing-table" id="billingTable"><thead><tr><th>账单号</th><th>类型</th><th>托单号</th><th>客户</th><th>金额</th><th>来源</th><th>状态</th><th>日期</th></tr></thead><tbody></tbody></table></div><aside class="billing-detail" id="billingDetail"></aside></div></section>`;
+  return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> BILLING CENTER</div><h1 id="pageTitle">帐单管理</h1><p id="pageSubtitle">从订单详情的费用页生成收费账单和付费账单。</p></div><div class="heading-actions"><button class="button button-secondary" data-billing-action="back-expense">返回订单列表</button><button class="button button-secondary" data-billing-action="generate-pay"><span data-icon="receipt"></span>付费账单</button><button class="button button-primary" data-billing-action="generate-charge"><span data-icon="receipt"></span>收费账单</button></div></section><section class="billing-summary-grid"><div><span>收费账单</span><strong>${formatMoney(income)}</strong><small>${bills.filter((bill) => bill.direction === '收入').length} 张账单</small></div><div><span>付费账单</span><strong>${formatMoney(cost)}</strong><small>${bills.filter((bill) => bill.direction === '支出').length} 张账单</small></div><div><span>待确认</span><strong>${bills.filter((bill) => bill.status === '待确认' || bill.status === '草稿').length}</strong><small>需要后续处理</small></div></section><section class="billing-shell panel"><div class="billing-toolbar"><div class="billing-tabs"><button class="billing-tab is-active" data-billing-filter="全部">全部 <span>${bills.length}</span></button><button class="billing-tab" data-billing-filter="收费账单">收费 <span>${bills.filter((bill) => bill.type === '收费账单').length}</span></button><button class="billing-tab" data-billing-filter="付费账单">付费 <span>${bills.filter((bill) => bill.type === '付费账单').length}</span></button><button class="billing-tab" data-billing-filter="待确认">待确认 <span>${bills.filter((bill) => bill.status === '待确认').length}</span></button></div><div class="billing-view-toggle"><button class="is-active" data-billing-view="split">收支分列</button><button data-billing-view="combined">收支合并</button></div></div><div class="billing-layout"><div class="billing-list"><table class="billing-table" id="billingTable"><thead><tr><th>账单号</th><th>类型</th><th>托单号</th><th>客户</th><th>金额</th><th>来源</th><th>状态</th><th>日期</th></tr></thead><tbody></tbody></table></div><aside class="billing-detail" id="billingDetail"></aside></div></section>`;
 }
 
 function initBillingPage(selectedId) {
@@ -756,7 +781,7 @@ function initBillingPage(selectedId) {
   };
   document.querySelectorAll('[data-billing-filter]').forEach((button) => button.addEventListener('click', () => { document.querySelectorAll('[data-billing-filter]').forEach((item) => item.classList.remove('is-active')); button.classList.add('is-active'); activeFilter = button.dataset.billingFilter; renderTable(); }));
   document.querySelectorAll('[data-billing-view]').forEach((button) => button.addEventListener('click', () => { document.querySelectorAll('[data-billing-view]').forEach((item) => item.classList.remove('is-active')); button.classList.add('is-active'); showToast(button.dataset.billingView === 'split' ? '已切换为收支分列' : '已切换为收支合并'); }));
-  document.querySelector('[data-billing-action="back-expense"]').addEventListener('click', () => showPage('费用管理'));
+  document.querySelector('[data-billing-action="back-expense"]').addEventListener('click', () => showPage('订单管理'));
   document.querySelector('[data-billing-action="generate-charge"]').addEventListener('click', () => generateFromAll('收入'));
   document.querySelector('[data-billing-action="generate-pay"]').addEventListener('click', () => generateFromAll('支出'));
   renderTable(); renderDetail();
@@ -932,8 +957,7 @@ function initOrderDetail(row, returnPage) {
   const tabs = [...contentArea.querySelectorAll('[data-detail-tab]')];
   const readDetail = () => {
     const values = Object.fromEntries([...contentArea.querySelectorAll('[data-detail-field]')].map(f => [f.dataset.detailField,f.value.trim()]));
-    const noteField = contentArea.querySelector('#detailNote');
-    return { ...row, ...values, note: noteField ? noteField.value.trim() : row.note || '' };
+    return { ...row, ...values };
   };
   function selectTab(key) {
     tabs.forEach(item => item.classList.toggle('is-active', item.dataset.detailTab === key));
@@ -944,6 +968,26 @@ function initOrderDetail(row, returnPage) {
   contentArea.querySelectorAll('[data-bill-export]').forEach(btn => btn.onclick = () => exportBill(readDetail(),btn.dataset.billExport));
   contentArea.querySelectorAll('[data-detail-add]').forEach(button => button.onclick = () => showToast(`${button.dataset.detailAdd === 'container' ? '箱封号' : button.dataset.detailAdd === 'income' ? '收费' : '付费'}行将在下一步接入编辑`));
   contentArea.querySelectorAll('[data-detail-remove]').forEach(button => button.onclick = () => button.closest('tr')?.remove());
+  contentArea.querySelectorAll('[data-detail-expense-select-all]').forEach((selectAll) => {
+    selectAll.addEventListener('change', () => {
+      contentArea.querySelectorAll(`[data-detail-expense-table="${selectAll.dataset.detailExpenseSelectAll}"] .detail-expense-select`).forEach((checkbox) => { checkbox.checked = selectAll.checked; });
+    });
+  });
+  contentArea.querySelectorAll('[data-detail-expense-edit]').forEach((button) => button.addEventListener('click', () => showToast('费用编辑将在订单费用页中接入')));
+  contentArea.querySelectorAll('[data-detail-generate-bill]').forEach((button) => button.addEventListener('click', () => {
+    const direction = button.dataset.detailGenerateBill === '收入' ? '收入' : '支出';
+    const selectedIds = [...contentArea.querySelectorAll('.detail-expense-select:checked')].map((checkbox) => checkbox.dataset.detailExpenseSelect);
+    const selectedRows = expenseRows.filter((expense) => selectedIds.includes(expense.id) && expense.direction === direction && expense.order === row.number);
+    if (!selectedRows.length) return showToast(`请先选择一条${direction === '收入' ? '收费' : '付费'}费用`);
+    const total = selectedRows.reduce((sum, expense) => sum + expenseRowTotal(expense), 0);
+    const prefix = direction === '收入' ? 'AR' : 'AP';
+    const bill = { id: `${prefix}-202612-${String(bills.length + 1).padStart(3, '0')}`, type: direction === '收入' ? '收费账单' : '付费账单', direction, order: row.number, customer: row.customer, amount: total, currency: 'CNY', sourceCount: selectedRows.length, status: '草稿', date: localDay() };
+    bills.unshift(bill);
+    selectedRows.forEach((expense) => { expense.billId = bill.id; });
+    showOrderDetail(row.number, returnPage);
+    contentArea.querySelector('[data-detail-tab="fee"]').click();
+    showToast(`${bill.type}已生成`);
+  }));
   contentArea.querySelector('[data-action="save-detail"]').onclick = () => {
     const values = readDetail();
     if (!values.customer) {
