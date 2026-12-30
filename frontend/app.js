@@ -338,38 +338,80 @@ function showRecordList(pageName) {
   render();
 }
 
+function profitExpenseDate(expense) {
+  const order = orderRows.find((row) => row.number === expense.order);
+  return expense.date || expense.invoiceDate || order?.etd || localDay();
+}
+
 function showProfitAnalysis() {
-  const totals = new Map();
-  let income = 0;
-  let cost = 0;
-  for (const expense of expenseRows) {
-    const group = totals.get(expense.order) || { customer: expense.customer, income: 0, cost: 0 };
-    const amount = expenseRowTotal(expense);
-    if (expense.direction === '收入') {
-      group.income += amount;
-      income += amount;
-    } else {
-      group.cost += amount;
-      cost += amount;
-    }
-    totals.set(expense.order, group);
-  }
-  contentArea.innerHTML = listHeading('利润分析', 'PROFIT ANALYSIS', '按订单汇总已录入的费用，按各笔汇率折算为人民币。',
-    '<button class="button button-secondary" id="viewExpenses"><span data-icon="wallet"></span>查看费用明细</button>') +
-    `<div class="expense-summary-grid">
-      <div class="expense-summary-card"><span>收入合计</span><strong>${formatMoney(income)}</strong></div>
-      <div class="expense-summary-card expense-summary-expense"><span>支出合计</span><strong>${formatMoney(cost)}</strong></div>
-      <div class="expense-summary-card expense-summary-profit"><span>毛利合计</span><strong>${formatMoney(income - cost)}</strong></div>
+  const today = localDay();
+  const defaultStart = `${today.slice(0, 7)}-01`;
+  const customers = [...new Set(orderRows.map((row) => row.customer).filter(Boolean))].sort();
+  const operators = [...new Set(orderRows.map((row) => row.operator).filter(Boolean))].sort();
+  contentArea.innerHTML = listHeading('利润分析', 'PROFIT ANALYSIS', '按客户或销售员，在指定日期范围内汇总收入、支出和利润。',
+    '<button class="button button-secondary" id="viewExpenses"><span data-icon="wallet"></span>查看订单费用</button>') +
+    `<section class="panel profit-filter-panel"><div class="profit-filter-grid">
+      <label>统计维度<select id="profitDimension"><option value="customer">按客户</option><option value="operator">按销售员</option></select></label>
+      <label>具体对象<select id="profitSubject"><option value="">全部</option></select></label>
+      <label>开始日期<input id="profitStartDate" type="date" value="${defaultStart}"></label>
+      <label>结束日期<input id="profitEndDate" type="date" value="${today}"></label>
+      <button type="button" class="button button-primary" id="profitQuery">查询汇总</button>
+      <button type="button" class="button button-secondary" id="profitReset">重置</button>
+    </div><p class="profit-filter-hint">日期范围包含开始日期和结束日期。</p></section>
+    <div class="expense-summary-grid" id="profitSummary">
+      <div class="expense-summary-card"><span>收入合计</span><strong>¥ 0.00</strong></div>
+      <div class="expense-summary-card expense-summary-expense"><span>支出合计</span><strong>¥ 0.00</strong></div>
+      <div class="expense-summary-card expense-summary-profit"><span>毛利合计</span><strong>¥ 0.00</strong></div>
     </div>
     <section class="panel business-panel"><div class="business-table-wrap">
-      <table class="business-table record-table profit-table"><thead>
-        <tr><th>托单号</th><th>客户</th><th>收入</th><th>支出</th><th>毛利</th></tr>
-      </thead><tbody></tbody></table>
+      <table class="business-table record-table profit-table"><thead><tr><th id="profitGroupHeading">客户</th><th>收入</th><th>支出</th><th>毛利</th></tr></thead><tbody></tbody></table>
     </div></section>`;
-  fillRecordTable([...totals].map(([number, row]) => [
-    number, row.customer, formatMoney(row.income), formatMoney(row.cost), formatMoney(row.income - row.cost)
-  ]), '暂无费用记录');
+  const dimension = contentArea.querySelector('#profitDimension');
+  const subject = contentArea.querySelector('#profitSubject');
+  const startDate = contentArea.querySelector('#profitStartDate');
+  const endDate = contentArea.querySelector('#profitEndDate');
+  const summary = contentArea.querySelectorAll('#profitSummary strong');
+  const renderSubjects = () => {
+    const values = dimension.value === 'operator' ? operators : customers;
+    subject.innerHTML = '<option value="">全部</option>' + values.map((value) => `<option value="${escapeText(value)}">${escapeText(value)}</option>`).join('');
+    contentArea.querySelector('#profitGroupHeading').textContent = dimension.value === 'operator' ? '销售员' : '客户';
+  };
+  const render = () => {
+    const from = startDate.value || '0000-01-01';
+    const to = endDate.value || '9999-12-31';
+    const key = dimension.value;
+    const wanted = subject.value;
+    const totals = new Map();
+    let income = 0;
+    let cost = 0;
+    for (const expense of expenseRows) {
+      const date = profitExpenseDate(expense);
+      const order = orderRows.find((row) => row.number === expense.order);
+      const groupName = key === 'operator' ? (order?.operator || '未分配销售员') : (expense.customer || order?.customer || '未填写客户');
+      if (date < from || date > to || (wanted && groupName !== wanted)) continue;
+      const group = totals.get(groupName) || { income: 0, cost: 0 };
+      const amount = expenseRowTotal(expense);
+      if (expense.direction === '收入') { group.income += amount; income += amount; }
+      else { group.cost += amount; cost += amount; }
+      totals.set(groupName, group);
+    }
+    summary[0].textContent = formatMoney(income);
+    summary[1].textContent = formatMoney(cost);
+    summary[2].textContent = formatMoney(income - cost);
+    fillRecordTable([...totals].map(([groupName, row]) => [groupName, formatMoney(row.income), formatMoney(row.cost), formatMoney(row.income - row.cost)]), '当前筛选范围暂无费用记录');
+  };
+  dimension.addEventListener('change', () => { renderSubjects(); render(); });
+  subject.addEventListener('change', render);
+  startDate.addEventListener('change', render);
+  endDate.addEventListener('change', render);
+  contentArea.querySelector('#profitQuery').addEventListener('click', () => {
+    if (startDate.value && endDate.value && startDate.value > endDate.value) return showToast('开始日期不能晚于结束日期');
+    render();
+  });
+  contentArea.querySelector('#profitReset').addEventListener('click', () => { dimension.value = 'customer'; startDate.value = defaultStart; endDate.value = today; renderSubjects(); render(); });
   contentArea.querySelector('#viewExpenses').addEventListener('click', () => { showPage('订单管理'); showToast('请在订单详情的费用页查看明细'); });
+  renderSubjects();
+  render();
 }
 
 function formInput(label, key, value = '', type = 'text', required = false, wide = false) {
@@ -745,27 +787,49 @@ function billStatusClass(status) {
   return status === '已生成' ? 'bill-status-done' : status === '待确认' ? 'bill-status-pending' : 'bill-status-draft';
 }
 
+const billingColumns = [
+  ['id', '账单号', 150], ['type', '类型', 115], ['order', '托单号', 125], ['customer', '客户', 125],
+  ['amount', '金额', 125], ['sourceCount', '来源', 75], ['status', '状态', 90], ['date', '日期', 110]
+];
+
 function billingDetailMarkup(bill) {
   if (!bill) return '<div class="empty-detail"><span data-icon="receipt"></span><strong>选择一张账单</strong><p>从左侧账单列表查看费用来源和账单明细。</p></div>';
   const sources = expenseRows.filter((row) => row.billId === bill.id);
-  return `<div class="billing-detail-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${bill.type}</span><h2>${bill.id}</h2><p>${bill.order} · ${bill.customer}</p></div><span class="bill-status ${billStatusClass(bill.status)}">${bill.status}</span></div><div class="billing-detail-total"><span>账单金额</span><strong>${formatMoney(bill.amount, bill.currency)}</strong><small>${bill.sourceCount} 条费用记录 · ${bill.date}</small></div><div class="billing-detail-actions"><button class="button button-secondary" data-billing-action="print"><span data-icon="receipt"></span>打印账单</button><button class="button button-secondary" data-billing-action="export">导出账单</button><button class="button button-primary" data-billing-action="confirm">确认账单</button></div><div class="billing-source-heading"><h3>费用来源</h3><span>${sources.length || bill.sourceCount} 条</span></div><div class="billing-source-list">${(sources.length ? sources : [{ name: '已汇总费用', amount: bill.amount, currency: bill.currency, direction: bill.direction, order: bill.order }]).map((row) => `<div class="billing-source-row"><div><strong>${row.name}</strong><small>${row.order} · ${row.direction}</small></div><span>${formatMoney(expenseRowTotal(row) || row.amount, row.currency)}</span></div>`).join('')}</div>`;
+  return `<div class="billing-detail-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${bill.type}</span><h2>${bill.id}</h2><p>${bill.order} · ${bill.customer}</p></div><div><span class="bill-status ${billStatusClass(bill.status)}">${bill.status}</span><button type="button" class="icon-button billing-detail-close" data-billing-action="close-detail" aria-label="关闭账单详情">×</button></div></div><div class="billing-detail-total"><span>账单金额</span><strong>${formatMoney(bill.amount, bill.currency)}</strong><small>${bill.sourceCount} 条费用记录 · ${bill.date}</small></div><div class="billing-detail-actions"><button class="button button-secondary" data-billing-action="print"><span data-icon="receipt"></span>打印账单</button><button class="button button-secondary" data-billing-action="export">导出账单</button><button class="button button-primary" data-billing-action="confirm">确认账单</button></div><div class="billing-source-heading"><h3>费用来源</h3><span>${sources.length || bill.sourceCount} 条</span></div><div class="billing-source-list">${(sources.length ? sources : [{ name: '已汇总费用', amount: bill.amount, currency: bill.currency, direction: bill.direction, order: bill.order }]).map((row) => `<div class="billing-source-row"><div><strong>${escapeText(row.name || '已汇总费用')}</strong><small>${escapeText(row.order || bill.order)} · ${escapeText(row.direction || bill.direction)}</small></div><span>${formatMoney(expenseRowTotal(row) || row.amount, row.currency)}</span></div>`).join('')}</div>`;
 }
 
 function billingPageMarkup(selectedId) {
   const income = bills.filter((bill) => bill.direction === '收入').reduce((sum, bill) => sum + Number(bill.amount), 0);
   const cost = bills.filter((bill) => bill.direction === '支出').reduce((sum, bill) => sum + Number(bill.amount), 0);
-  return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> BILLING CENTER</div><h1 id="pageTitle">帐单管理</h1><p id="pageSubtitle">从订单详情的费用页生成收费账单和付费账单。</p></div><div class="heading-actions"><button class="button button-secondary" data-billing-action="back-expense">返回订单列表</button><button class="button button-secondary" data-billing-action="generate-pay"><span data-icon="receipt"></span>付费账单</button><button class="button button-primary" data-billing-action="generate-charge"><span data-icon="receipt"></span>收费账单</button></div></section><section class="billing-summary-grid"><div><span>收费账单</span><strong>${formatMoney(income)}</strong><small>${bills.filter((bill) => bill.direction === '收入').length} 张账单</small></div><div><span>付费账单</span><strong>${formatMoney(cost)}</strong><small>${bills.filter((bill) => bill.direction === '支出').length} 张账单</small></div><div><span>待确认</span><strong>${bills.filter((bill) => bill.status === '待确认' || bill.status === '草稿').length}</strong><small>需要后续处理</small></div></section><section class="billing-shell panel"><div class="billing-toolbar"><div class="billing-tabs"><button class="billing-tab is-active" data-billing-filter="全部">全部 <span>${bills.length}</span></button><button class="billing-tab" data-billing-filter="收费账单">收费 <span>${bills.filter((bill) => bill.type === '收费账单').length}</span></button><button class="billing-tab" data-billing-filter="付费账单">付费 <span>${bills.filter((bill) => bill.type === '付费账单').length}</span></button><button class="billing-tab" data-billing-filter="待确认">待确认 <span>${bills.filter((bill) => bill.status === '待确认').length}</span></button></div><div class="billing-view-toggle"><button class="is-active" data-billing-view="split">收支分列</button><button data-billing-view="combined">收支合并</button></div></div><div class="billing-layout"><div class="billing-list"><table class="billing-table" id="billingTable"><thead><tr><th>账单号</th><th>类型</th><th>托单号</th><th>客户</th><th>金额</th><th>来源</th><th>状态</th><th>日期</th></tr></thead><tbody></tbody></table></div><aside class="billing-detail" id="billingDetail"></aside></div></section>`;
+  const colgroup = billingColumns.map(([key,,width]) => `<col data-billing-column="${key}" style="width:${width}px">`).join('');
+  const headers = billingColumns.map(([key,label]) => `<th data-billing-column="${key}"><span class="table-head-label">${label}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`).join('');
+  return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> BILLING CENTER</div><h1 id="pageTitle">帐单管理</h1><p id="pageSubtitle">从订单详情的费用页生成收费账单和付费账单。</p></div><div class="heading-actions"><button class="button button-secondary" data-billing-action="back-expense">返回订单列表</button><button class="button button-secondary" data-billing-action="generate-pay"><span data-icon="receipt"></span>付费账单</button><button class="button button-primary" data-billing-action="generate-charge"><span data-icon="receipt"></span>收费账单</button></div></section><section class="billing-summary-grid"><div><span>收费账单</span><strong>${formatMoney(income)}</strong><small>${bills.filter((bill) => bill.direction === '收入').length} 张账单</small></div><div><span>付费账单</span><strong>${formatMoney(cost)}</strong><small>${bills.filter((bill) => bill.direction === '支出').length} 张账单</small></div><div><span>待确认</span><strong>${bills.filter((bill) => bill.status === '待确认' || bill.status === '草稿').length}</strong><small>需要后续处理</small></div></section><section class="billing-shell panel"><div class="billing-toolbar"><div class="billing-tabs"><button class="billing-tab is-active" data-billing-filter="全部">全部 <span>${bills.length}</span></button><button class="billing-tab" data-billing-filter="收费账单">收费 <span>${bills.filter((bill) => bill.type === '收费账单').length}</span></button><button class="billing-tab" data-billing-filter="付费账单">付费 <span>${bills.filter((bill) => bill.type === '付费账单').length}</span></button><button class="billing-tab" data-billing-filter="待确认">待确认 <span>${bills.filter((bill) => bill.status === '待确认').length}</span></button></div><div class="billing-view-toggle"><button class="is-active" data-billing-view="split">收支分列</button><button data-billing-view="combined">收支合并</button></div></div><div class="billing-layout" id="billingLayout"><div class="billing-list"><table class="data-table billing-table" id="billingTable"><colgroup>${colgroup}</colgroup><thead><tr>${headers}</tr></thead><tbody></tbody></table></div><aside class="billing-detail billing-drawer" id="billingDetail" hidden></aside></div></section>`;
 }
 
 function initBillingPage(selectedId) {
   let activeFilter = '全部';
-  let selected = bills.find((bill) => bill.id === selectedId) || bills[0];
+  let selected = bills.find((bill) => bill.id === selectedId) || null;
   const detail = document.querySelector('#billingDetail');
-  const renderDetail = () => { detail.innerHTML = billingDetailMarkup(selected); renderIcons(detail); bindBillingDetailActions(); };
+  const layout = document.querySelector('#billingLayout');
+  const table = document.querySelector('#billingTable');
+  const widths = {};
+  const preferenceKey = 'freight-billing-layout';
+  try { Object.assign(widths, JSON.parse(window.localStorage.getItem(preferenceKey) || '{}')); } catch (error) { /* 使用默认列宽 */ }
+  const applyWidths = () => {
+    billingColumns.forEach(([key,,width]) => { const col = table.querySelector(`col[data-billing-column="${key}"]`); if (col) col.style.width = `${Number(widths[key]) || width}px`; });
+    table.style.width = `${billingColumns.reduce((sum, [key,,width]) => sum + (Number(widths[key]) || width), 0)}px`;
+  };
+  const saveWidths = () => window.localStorage.setItem(preferenceKey, JSON.stringify(widths));
+  const renderDetail = () => {
+    detail.hidden = !selected;
+    layout.classList.toggle('has-drawer', Boolean(selected));
+    detail.innerHTML = billingDetailMarkup(selected);
+    if (selected) { renderIcons(detail); bindBillingDetailActions(); }
+  };
   const renderTable = () => {
     const rows = bills.filter((bill) => activeFilter === '全部' || bill.type === activeFilter || bill.status === activeFilter);
-    document.querySelector('#billingTable tbody').innerHTML = rows.map((bill) => `<tr class="${selected?.id === bill.id ? 'is-selected' : ''}" data-bill-id="${bill.id}"><td><button class="bill-link" data-bill-id="${bill.id}">${bill.id}</button></td><td>${bill.type}</td><td>${bill.order}</td><td>${bill.customer}</td><td><strong>${formatMoney(bill.amount, bill.currency)}</strong></td><td>${bill.sourceCount} 条</td><td><span class="bill-status ${billStatusClass(bill.status)}">${bill.status}</span></td><td>${bill.date}</td></tr>`).join('');
-    document.querySelectorAll('[data-bill-id]').forEach((row) => row.addEventListener('click', () => { selected = bills.find((bill) => bill.id === row.dataset.billId) || selected; renderTable(); renderDetail(); }));
+    table.querySelector('tbody').innerHTML = rows.map((bill) => `<tr class="${selected?.id === bill.id ? 'is-selected' : ''}" data-bill-id="${escapeText(bill.id)}"><td><button class="bill-link" data-bill-id="${escapeText(bill.id)}">${escapeText(bill.id)}</button></td><td>${escapeText(bill.type)}</td><td>${escapeText(bill.order)}</td><td>${escapeText(bill.customer)}</td><td><strong>${formatMoney(bill.amount, bill.currency)}</strong></td><td>${bill.sourceCount} 条</td><td><span class="bill-status ${billStatusClass(bill.status)}">${escapeText(bill.status)}</span></td><td>${escapeText(bill.date)}</td></tr>`).join('');
+    table.querySelectorAll('tbody tr').forEach((row) => row.addEventListener('click', () => { selected = bills.find((bill) => bill.id === row.dataset.billId) || selected; renderTable(); renderDetail(); }));
   };
   const generateFromAll = (direction) => {
     const rows = expenseRows.filter((row) => row.direction === direction && !row.billId);
@@ -776,6 +840,7 @@ function initBillingPage(selectedId) {
     bills.unshift(bill); rows.forEach((row) => { row.billId = bill.id; }); showBillingPage(bill.id); showToast(`${bill.type}已生成`);
   };
   const bindBillingDetailActions = () => {
+    document.querySelectorAll('[data-billing-action="close-detail"]').forEach((button) => button.addEventListener('click', () => { selected = null; renderTable(); renderDetail(); }));
     document.querySelectorAll('[data-billing-action="print"]').forEach((button) => button.addEventListener('click', () => showToast('打印预览将在下一步接入')));
     document.querySelectorAll('[data-billing-action="export"]').forEach((button) => button.addEventListener('click', () => showToast('账单导出将在下一步接入')));
     document.querySelectorAll('[data-billing-action="confirm"]').forEach((button) => button.addEventListener('click', () => { if (selected) { selected.status = '已生成'; renderTable(); renderDetail(); showToast('账单状态已更新'); } }));
@@ -785,7 +850,18 @@ function initBillingPage(selectedId) {
   document.querySelector('[data-billing-action="back-expense"]').addEventListener('click', () => showPage('订单管理'));
   document.querySelector('[data-billing-action="generate-charge"]').addEventListener('click', () => generateFromAll('收入'));
   document.querySelector('[data-billing-action="generate-pay"]').addEventListener('click', () => generateFromAll('支出'));
-  renderTable(); renderDetail();
+  table.querySelectorAll('.resize-handle').forEach((handle) => {
+    handle.onpointerdown = (event) => {
+      const header = handle.closest('th');
+      const key = header.dataset.billingColumn;
+      const start = header.offsetWidth;
+      const x = event.clientX;
+      handle.setPointerCapture(event.pointerId);
+      handle.onpointermove = (moveEvent) => { widths[key] = Math.max(70, start + moveEvent.clientX - x); applyWidths(); };
+      handle.onlostpointercapture = () => { handle.onpointermove = null; saveWidths(); };
+    };
+  });
+  applyWidths(); renderTable(); renderDetail();
 }
 
 function showExpensePage() {
