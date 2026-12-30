@@ -851,6 +851,7 @@ function enableColumnTableInteractions(table, { prefKey, keyAttribute = 'data-ta
   let sortKey = '';
   let sortDir = 1;
   let dragKey = '';
+  let resizing = false;
   try {
     const saved = JSON.parse(window.localStorage.getItem(prefKey) || '{}');
     if (Array.isArray(saved.order)) layout = saved.order.filter((key) => baseKeys.includes(key));
@@ -915,6 +916,7 @@ function enableColumnTableInteractions(table, { prefKey, keyAttribute = 'data-ta
     updateSortUI();
   };
   table.ondragstart = (event) => {
+    if (resizing) return event.preventDefault();
     const header = event.target.closest(`${headerSelector}[draggable="true"]`);
     if (!header || event.target.closest('.resize-handle')) return event.preventDefault();
     dragKey = keyOf(header);
@@ -954,15 +956,38 @@ function enableColumnTableInteractions(table, { prefKey, keyAttribute = 'data-ta
     const handle = event.target.closest('.resize-handle');
     if (!handle || event.button !== 0) return;
     event.preventDefault();
+    event.stopPropagation();
     const header = handle.closest('th');
     const key = keyOf(header);
     const column = columnFor(key);
     if (!column) return;
     const start = header.offsetWidth;
     const x = event.clientX;
+    const wasDraggable = header.draggable;
+    resizing = true;
+    header.draggable = false;
+    let finished = false;
+    const finishResize = () => {
+      if (finished) return;
+      finished = true;
+      resizing = false;
+      handle.onpointermove = null;
+      handle.onpointerup = null;
+      handle.onpointercancel = null;
+      handle.onlostpointercapture = null;
+      header.draggable = wasDraggable;
+      save();
+    };
     handle.setPointerCapture(event.pointerId);
-    handle.onpointermove = (moveEvent) => { widths[key] = Math.max(minWidth, start + moveEvent.clientX - x); column.style.width = `${widths[key]}px`; applyLayout(); };
-    handle.onlostpointercapture = () => { handle.onpointermove = null; save(); };
+    handle.onpointermove = (moveEvent) => {
+      widths[key] = Math.max(minWidth, start + moveEvent.clientX - x);
+      column.style.width = `${widths[key]}px`;
+      const total = [...table.querySelectorAll('colgroup col')].reduce((sum, col) => sum + (Number.parseFloat(col.style.width) || col.offsetWidth || 90), 0);
+      table.style.width = `${Math.max(total, table.parentElement?.clientWidth || 0)}px`;
+    };
+    handle.onpointerup = finishResize;
+    handle.onpointercancel = finishResize;
+    handle.onlostpointercapture = finishResize;
   };
   table.querySelectorAll(`${headerSelector}[draggable="true"]`).forEach((header) => { header.setAttribute('aria-sort', 'none'); });
   applyLayout();

@@ -100,7 +100,7 @@ function mountGrid(panel, isOrder) {
   const pageInput = pager.querySelector('input');
   const size = pager.querySelector('select');
   const [prev, next] = pager.querySelectorAll('button');
-  let page = 1, rows = [], displayRows = [], dragKey, sortKey, sortDir = 1;
+  let page = 1, rows = [], displayRows = [], dragKey, sortKey, sortDir = 1, resizing = false;
   const selected = new Set();
   const selectionKey = row => isOrder ? row.number : row.id;
   function paint() {
@@ -205,6 +205,7 @@ function mountGrid(panel, isOrder) {
     showToast('已恢复默认列布局');
   };
   table.ondragstart = event => {
+    if (resizing) return event.preventDefault();
     const header = event.target.closest('th[draggable=true]');
     if (!header || event.target.closest('.resize-handle')) return event.preventDefault();
     dragKey = header.dataset.column;
@@ -239,22 +240,35 @@ function mountGrid(panel, isOrder) {
     const handle = event.target.closest('.resize-handle');
     if (!handle || event.button !== 0) return;
     event.preventDefault();
+    event.stopPropagation();
     const header = handle.closest('th');
     const key = header.dataset.column;
     const col = table.querySelector('col[data-column="' + key + '"]');
     const start = header.offsetWidth, total = table.offsetWidth, x = event.clientX;
+    const wasDraggable = header.draggable;
+    resizing = true;
     header.draggable = false;
+    let finished = false;
+    const finishResize = () => {
+      if (finished) return;
+      finished = true;
+      resizing = false;
+      handle.onpointermove = null;
+      handle.onpointerup = null;
+      handle.onpointercancel = null;
+      handle.onlostpointercapture = null;
+      header.draggable = wasDraggable;
+      saveLayout();
+    };
     handle.setPointerCapture(event.pointerId);
     handle.onpointermove = e => {
       widths[key] = Math.max(64, start + e.clientX - x);
       col.style.width = widths[key] + 'px';
       table.style.width = (total + widths[key] - start) + 'px';
     };
-    handle.onlostpointercapture = () => {
-      handle.onpointermove = null;
-      header.draggable = true;
-      saveLayout();
-    };
+    handle.onpointerup = finishResize;
+    handle.onpointercancel = finishResize;
+    handle.onlostpointercapture = finishResize;
   };
   table.onclick = event => {
     const header = event.target.closest('th[data-column]');
