@@ -1,6 +1,8 @@
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Drawing;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -26,6 +28,7 @@ internal sealed class LauncherSettings
     public string StartTime { get; set; } = "08:00";
     public string StopTime { get; set; } = "18:00";
     public bool OpenBrowserOnStart { get; set; }
+    public string ListenAddress { get; set; } = "127.0.0.1";
 }
 
 internal sealed class LauncherForm : Form
@@ -54,6 +57,7 @@ internal sealed class LauncherForm : Form
     private CheckBox _autoStartCheckBox = null!;
     private CheckBox _scheduleCheckBox = null!;
     private CheckBox _browserCheckBox = null!;
+    private ComboBox _addressComboBox = null!;
     private DateTimePicker _startPicker = null!;
     private DateTimePicker _stopPicker = null!;
     private TextBox _logBox = null!;
@@ -113,10 +117,11 @@ internal sealed class LauncherForm : Form
         statusPanel.Controls.Add(_detailLabel, 0, 1);
         root.Controls.Add(statusPanel, 0, 1);
 
-        var settingsPanel = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(18, 10, 18, 10), ColumnCount = 2, RowCount = 4 };
+        var settingsPanel = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(18, 10, 18, 10), ColumnCount = 2, RowCount = 5 };
         settingsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         settingsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         settingsPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        settingsPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         settingsPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         settingsPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         settingsPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -131,6 +136,13 @@ internal sealed class LauncherForm : Form
         settingsPanel.Controls.Add(_autoStartCheckBox, 1, 1);
         settingsPanel.Controls.Add(_browserCheckBox, 0, 2);
         settingsPanel.Controls.Add(_scheduleCheckBox, 1, 2);
+        var addressRow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(0), Padding = new Padding(0, 3, 0, 0) };
+        addressRow.Controls.Add(new Label { Text = "访问地址", AutoSize = true, ForeColor = Color.FromArgb(105, 122, 137), Margin = new Padding(0, 6, 12, 0) });
+        _addressComboBox = new ComboBox { Width = 156, Height = 28, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(0, 1, 10, 0) };
+        addressRow.Controls.Add(_addressComboBox);
+        addressRow.Controls.Add(new Label { Text = "127.0.0.1 适合本机或内网穿透，0.0.0.0 允许局域网访问", AutoSize = true, ForeColor = Color.FromArgb(105, 122, 137), Margin = new Padding(0, 6, 0, 0) });
+        settingsPanel.Controls.Add(addressRow, 0, 3);
+        settingsPanel.SetColumnSpan(addressRow, 2);
         _startPicker = CreateTimePicker();
         _stopPicker = CreateTimePicker();
         var scheduleRow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(0), Padding = new Padding(0, 3, 0, 0) };
@@ -139,7 +151,7 @@ internal sealed class LauncherForm : Form
         scheduleRow.Controls.Add(_startPicker);
         scheduleRow.Controls.Add(new Label { Text = "关闭", AutoSize = true, ForeColor = Color.FromArgb(105, 122, 137), Margin = new Padding(10, 6, 6, 0) });
         scheduleRow.Controls.Add(_stopPicker);
-        settingsPanel.Controls.Add(scheduleRow, 0, 3);
+        settingsPanel.Controls.Add(scheduleRow, 0, 4);
         settingsPanel.SetColumnSpan(scheduleRow, 2);
         root.Controls.Add(settingsPanel, 0, 2);
 
@@ -157,7 +169,7 @@ internal sealed class LauncherForm : Form
 
         _logBox = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.White, ForeColor = Color.FromArgb(74, 92, 108), BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0) };
         root.Controls.Add(_logBox, 0, 4);
-        var footer = new Label { Text = "网站地址：http://127.0.0.1:5000　　配置文件保存在当前 Windows 用户目录", ForeColor = Color.FromArgb(120, 135, 147), AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0) };
+        var footer = new Label { Text = "网站地址由上方“访问地址”决定，端口固定为 5000　　配置文件保存在当前 Windows 用户目录", ForeColor = Color.FromArgb(120, 135, 147), AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0) };
         root.Controls.Add(footer, 0, 5);
     }
 
@@ -218,6 +230,7 @@ internal sealed class LauncherForm : Form
         _autoStartCheckBox.Checked = _settings.StartWebsiteWithLauncher;
         _browserCheckBox.Checked = _settings.OpenBrowserOnStart;
         _scheduleCheckBox.Checked = _settings.ScheduleEnabled;
+        PopulateListenAddresses();
         _startPicker.Value = DateTime.Today.Add(ParseTime(_settings.StartTime, new TimeSpan(8, 0, 0)));
         _stopPicker.Value = DateTime.Today.Add(ParseTime(_settings.StopTime, new TimeSpan(18, 0, 0)));
     }
@@ -229,6 +242,14 @@ internal sealed class LauncherForm : Form
             MessageBox.Show(this, "每日开始和关闭时间不能相同。", "设置无效", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
+        var previousAddress = _settings.ListenAddress;
+        var wasRunning = IsWebsiteRunning();
+        var selectedAddress = _addressComboBox.SelectedItem as string ?? "127.0.0.1";
+        if (!IsUsableListenAddress(selectedAddress))
+        {
+            MessageBox.Show(this, "请选择本机可用的 IPv4 地址。", "访问地址无效", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         _settings = new LauncherSettings
         {
             StartWithWindows = _startupCheckBox.Checked,
@@ -236,7 +257,8 @@ internal sealed class LauncherForm : Form
             OpenBrowserOnStart = _browserCheckBox.Checked,
             ScheduleEnabled = _scheduleCheckBox.Checked,
             StartTime = _startPicker.Value.ToString("HH:mm"),
-            StopTime = _stopPicker.Value.ToString("HH:mm")
+            StopTime = _stopPicker.Value.ToString("HH:mm"),
+            ListenAddress = selectedAddress
         };
         try
         {
@@ -254,7 +276,16 @@ internal sealed class LauncherForm : Form
                 AppendLog($"Windows 计划任务未能更新：{error.Message}");
             }
             AppendLog("设置已保存。");
-            ApplyScheduleAndRefresh();
+            if (wasRunning && !string.Equals(previousAddress, _settings.ListenAddress, StringComparison.OrdinalIgnoreCase))
+            {
+                AppendLog("访问地址已变化，正在重新启动网站服务。");
+                StopWebsite();
+                StartWebsite(false);
+            }
+            else
+            {
+                ApplyScheduleAndRefresh();
+            }
             var message = scheduleWarning is null
                 ? "设置已保存。"
                 : $"设置已保存，但 Windows 计划任务未能更新。控制台保持运行时仍会按时间自动启停。\n\n{scheduleWarning}";
@@ -362,7 +393,7 @@ internal sealed class LauncherForm : Form
                 RedirectStandardError = true
             };
             process.StartInfo.ArgumentList.Add(serverFile);
-            process.StartInfo.Environment["HOST"] = "127.0.0.1";
+            process.StartInfo.Environment["HOST"] = _settings.ListenAddress;
             process.StartInfo.Environment["PORT"] = WebsitePort.ToString();
             process.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) AppendLog(e.Data); };
             process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) AppendLog($"错误：{e.Data}"); };
@@ -467,7 +498,7 @@ internal sealed class LauncherForm : Form
         _statusLabel.ForeColor = running ? Color.FromArgb(13, 143, 134) : Color.FromArgb(190, 91, 65);
         _toggleButton.Text = running ? "关闭网站" : "启动网站";
         _openButton.Enabled = running;
-        _detailLabel.Text = running ? $"服务地址 http://127.0.0.1:{WebsitePort}　　可通过“打开网页”访问" : "点击“启动网站”即可启动本机服务";
+        _detailLabel.Text = running ? $"服务地址 {GetBrowserUrl()}　　监听 {_settings.ListenAddress}　　可通过“打开网页”访问" : $"点击“启动网站”即可启动 {_settings.ListenAddress} 的网站服务";
     }
 
     private void ApplyScheduleAndRefresh()
@@ -501,7 +532,70 @@ internal sealed class LauncherForm : Form
             AppendLog("网站尚未运行，请先启动网站。");
             return;
         }
-        Process.Start(new ProcessStartInfo("http://127.0.0.1:5000") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(GetBrowserUrl()) { UseShellExecute = true });
+    }
+
+    private void PopulateListenAddresses()
+    {
+        var addresses = GetAvailableListenAddresses();
+        _addressComboBox.Items.Clear();
+        _addressComboBox.Items.AddRange(addresses.ToArray());
+        var selected = addresses.Contains(_settings.ListenAddress, StringComparer.OrdinalIgnoreCase)
+            ? _settings.ListenAddress
+            : "127.0.0.1";
+        _addressComboBox.SelectedItem = selected;
+        _settings.ListenAddress = selected;
+    }
+
+    private static List<string> GetAvailableListenAddresses()
+    {
+        var addresses = new List<string> { "127.0.0.1" };
+        var localAddresses = new List<IPAddress>();
+        try
+        {
+            foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces().Where(item => item.OperationalStatus == OperationalStatus.Up))
+            {
+                localAddresses.AddRange(networkInterface.GetIPProperties().UnicastAddresses.Select(item => item.Address));
+            }
+        }
+        catch
+        {
+            // 读取网卡地址失败时继续使用 DNS 查询结果。
+        }
+        try
+        {
+            localAddresses.AddRange(Dns.GetHostEntry(Dns.GetHostName()).AddressList);
+        }
+        catch
+        {
+            // DNS 查询失败时仍保留已读取的网卡地址。
+        }
+        foreach (var address in localAddresses
+            .Where(address => address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(address))
+            .Select(address => address.ToString())
+            .Where(address => !address.StartsWith("169.254.", StringComparison.Ordinal))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(address => address, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!addresses.Contains(address, StringComparer.OrdinalIgnoreCase)) addresses.Add(address);
+        }
+        addresses.Add("0.0.0.0");
+        return addresses;
+    }
+
+    private static bool IsUsableListenAddress(string value)
+    {
+        if (!IPAddress.TryParse(value, out var address) || address.AddressFamily != AddressFamily.InterNetwork) return false;
+        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any)) return true;
+        return GetAvailableListenAddresses().Contains(value, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private string GetBrowserUrl()
+    {
+        var browserHost = string.Equals(_settings.ListenAddress, "0.0.0.0", StringComparison.OrdinalIgnoreCase)
+            ? "127.0.0.1"
+            : _settings.ListenAddress;
+        return $"http://{browserHost}:{WebsitePort}";
     }
 
     private string? FindProjectRoot()
