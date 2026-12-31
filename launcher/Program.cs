@@ -4,6 +4,8 @@ using System.Drawing;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
@@ -31,10 +33,22 @@ internal sealed class LauncherSettings
     public string ListenAddress { get; set; } = "127.0.0.1";
 }
 
+internal sealed class UpdateManifest
+{
+    public string Version { get; set; } = "";
+    public string PackageUrl { get; set; } = "";
+    public string ChecksumUrl { get; set; } = "";
+    public string ReleaseNotes { get; set; } = "";
+}
+
 internal sealed class LauncherForm : Form
 {
     private const int WebsitePort = 5000;
     private const string AppTitle = "昊奕佳业务系统控制台";
+    private const string FallbackVersion = "1.0.0";
+    private const string RemoteManifestUrl = "https://raw.githubusercontent.com/fanhonguo/company_web/main/version.json";
+    private const string DefaultPackageUrl = "https://github.com/fanhonguo/company_web/raw/refs/heads/main/company-web-windows.zip?download=1";
+    private const string DefaultChecksumUrl = "https://raw.githubusercontent.com/fanhonguo/company_web/main/company-web-windows.zip.sha256";
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunRegistryName = "CompanyWebLauncher";
     private const string StartTaskName = "CompanyWebLauncher - Start Website";
@@ -53,6 +67,7 @@ internal sealed class LauncherForm : Form
     private Label _detailLabel = null!;
     private Button _toggleButton = null!;
     private Button _openButton = null!;
+    private Button _updateButton = null!;
     private CheckBox _startupCheckBox = null!;
     private CheckBox _autoStartCheckBox = null!;
     private CheckBox _scheduleCheckBox = null!;
@@ -160,11 +175,13 @@ internal sealed class LauncherForm : Form
         _toggleButton.Click += (_, _) => ToggleWebsite();
         _openButton = MakeButton("打开网页", 110, false);
         _openButton.Click += (_, _) => OpenWebsite();
+        _updateButton = MakeButton("检查更新", 110, false);
+        _updateButton.Click += async (_, _) => await CheckForUpdatesAsync();
         var saveButton = MakeButton("保存设置", 110, false);
         saveButton.Click += (_, _) => SaveSettingsFromUi();
         var refreshButton = MakeButton("刷新状态", 110, false);
         refreshButton.Click += (_, _) => RefreshStatus();
-        actionPanel.Controls.AddRange([_toggleButton, _openButton, saveButton, refreshButton]);
+        actionPanel.Controls.AddRange([_toggleButton, _openButton, _updateButton, saveButton, refreshButton]);
         root.Controls.Add(actionPanel, 0, 3);
 
         _logBox = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.White, ForeColor = Color.FromArgb(74, 92, 108), BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0) };
@@ -533,6 +550,194 @@ internal sealed class LauncherForm : Form
             return;
         }
         Process.Start(new ProcessStartInfo(GetBrowserUrl()) { UseShellExecute = true });
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        _updateButton.Enabled = false;
+        try
+        {
+            AppendLog("正在检查 GitHub 上的版本信息。");
+            using var client = CreateUpdateHttpClient();
+            using var response = await client.GetAsync(RemoteManifestUrl, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            var manifest = JsonSerializer.Deserialize<UpdateManifest>(await response.Content.ReadAsStringAsync())
+                ?? throw new InvalidOperationException("版本信息格式无效。");
+            var localVersion = ParseApplicationVersion(ReadLocalVersion());
+            var remoteVersion = ParseApplicationVersion(manifest.Version);
+            if (remoteVersion <= localVersion)
+            {
+                AppendLog($"当前已经是最新版本 {localVersion}。");
+                MessageBox.Show(this, $"当前已经是最新版本 {localVersion}。", "检查更新", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var notes = string.IsNullOrWhiteSpace(manifest.ReleaseNotes) ? "" : $"\n\n更新内容\n{manifest.ReleaseNotes}";
+            var confirmation = MessageBox.Show(this, $"发现新版本 {remoteVersion}，当前版本为 {localVersion}。{notes}\n\n更新时会保留数据库内容。", "发现新版本", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (confirmation != DialogResult.Yes) return;
+            await DownloadAndLaunchUpdateAsync(client, manifest);
+        }
+        catch (Exception error)
+        {
+            AppendLog($"检查更新失败：{error.Message}");
+            MessageBox.Show(this, $"检查更新失败\n{error.Message}", "更新失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            if (!IsDisposed) _updateButton.Enabled = true;
+        }
+    }
+
+    private async Task DownloadAndLaunchUpdateAsync(HttpClient client, UpdateManifest manifest)
+    {
+        var updateDirectory = Path.Combine(_settingsDirectory, "updates");
+        Directory.CreateDirectory(updateDirectory);
+        var packagePath = Path.Combine(updateDirectory, $"company-web-{manifest.Version}.zip");
+        var packageUrl = string.IsNullOrWhiteSpace(manifest.PackageUrl) ? DefaultPackageUrl : manifest.PackageUrl;
+        var checksumUrl = string.IsNullOrWhiteSpace(manifest.ChecksumUrl) ? DefaultChecksumUrl : manifest.ChecksumUrl;
+
+        AppendLog("正在下载更新包，请稍候。");
+        using (var response = await client.GetAsync(packageUrl, HttpCompletionOption.ResponseHeadersRead))
+        {
+            response.EnsureSuccessStatusCode();
+            await using var input = await response.Content.ReadAsStreamAsync();
+            await using var output = File.Create(packagePath);
+            await input.CopyToAsync(output);
+        }
+
+        AppendLog("正在校验更新包。");
+        using (var checksumResponse = await client.GetAsync(checksumUrl, HttpCompletionOption.ResponseHeadersRead))
+        {
+            checksumResponse.EnsureSuccessStatusCode();
+            var expectedHash = (await checksumResponse.Content.ReadAsStringAsync()).Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(expectedHash)) throw new InvalidOperationException("更新包校验文件为空。");
+            var actualHash = await ComputeSha256Async(packagePath);
+            if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("更新包校验失败，文件可能已损坏或被替换。");
+            }
+        }
+
+        var helperPath = Path.Combine(_settingsDirectory, "apply-update.ps1");
+        File.WriteAllText(helperPath, BuildUpdateScript(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        StopWebsite();
+        if (IsWebsiteRunning()) throw new InvalidOperationException("网站服务未能关闭，已取消更新以避免文件冲突。");
+        var helper = new ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            WorkingDirectory = AppContext.BaseDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        helper.ArgumentList.Add("-NoProfile");
+        helper.ArgumentList.Add("-ExecutionPolicy");
+        helper.ArgumentList.Add("Bypass");
+        helper.ArgumentList.Add("-File");
+        helper.ArgumentList.Add(helperPath);
+        helper.ArgumentList.Add("-LauncherPid");
+        helper.ArgumentList.Add(Environment.ProcessId.ToString());
+        helper.ArgumentList.Add("-AppRoot");
+        helper.ArgumentList.Add(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+        helper.ArgumentList.Add("-PackagePath");
+        helper.ArgumentList.Add(packagePath);
+        helper.ArgumentList.Add("-LauncherPath");
+        helper.ArgumentList.Add(Application.ExecutablePath);
+        Process.Start(helper);
+        AppendLog("更新文件已下载，控制面板将关闭并完成更新。");
+        BeginInvoke(Close);
+    }
+
+    private static HttpClient CreateUpdateHttpClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("CompanyWebLauncher/1.0");
+        return client;
+    }
+
+    private static async Task<string> ComputeSha256Async(string path)
+    {
+        await using var stream = File.OpenRead(path);
+        using var sha256 = SHA256.Create();
+        var hash = await sha256.ComputeHashAsync(stream);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private static Version ParseApplicationVersion(string value)
+    {
+        var normalized = value.Trim().TrimStart('v', 'V');
+        return Version.TryParse(normalized, out var version) ? version : throw new InvalidOperationException($"版本号无效：{value}");
+    }
+
+    private static string ReadLocalVersion()
+    {
+        try
+        {
+            var versionPath = Path.Combine(AppContext.BaseDirectory, "version.json");
+            if (File.Exists(versionPath))
+            {
+                var manifest = JsonSerializer.Deserialize<UpdateManifest>(File.ReadAllText(versionPath));
+                if (!string.IsNullOrWhiteSpace(manifest?.Version)) return manifest.Version;
+            }
+        }
+        catch
+        {
+            // 读取失败时回退到内置版本。
+        }
+        return FallbackVersion;
+    }
+
+    private static string BuildUpdateScript()
+    {
+        return """
+param(
+    [Parameter(Mandatory = $true)][int]$LauncherPid,
+    [Parameter(Mandatory = $true)][string]$AppRoot,
+    [Parameter(Mandatory = $true)][string]$PackagePath,
+    [Parameter(Mandatory = $true)][string]$LauncherPath
+)
+$ErrorActionPreference = 'Stop'
+$stage = Join-Path ([IO.Path]::GetTempPath()) ('CompanyWebUpdate-' + [Guid]::NewGuid().ToString('N'))
+$backupRoot = Join-Path $env:LOCALAPPDATA 'CompanyWebLauncher\backups'
+try {
+    try { Wait-Process -Id $LauncherPid -Timeout 30 -ErrorAction SilentlyContinue } catch { }
+    New-Item -ItemType Directory -Path $stage -Force | Out-Null
+    Expand-Archive -LiteralPath $PackagePath -DestinationPath $stage -Force
+    $newLauncher = Join-Path $stage 'CompanyWebLauncher.exe'
+    if (-not (Test-Path -LiteralPath $newLauncher)) { throw '更新包中缺少 CompanyWebLauncher.exe。' }
+
+    $databaseDirectory = Join-Path $AppRoot 'backend\data'
+    $databaseFile = Join-Path $databaseDirectory 'freight.db'
+    if (Test-Path -LiteralPath $databaseFile) {
+        New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        Copy-Item -LiteralPath $databaseFile -Destination (Join-Path $backupRoot ('freight-' + $stamp + '.db')) -Force
+        foreach ($sidecar in @('freight.db-wal', 'freight.db-shm')) {
+            $sidecarPath = Join-Path $databaseDirectory $sidecar
+            if (Test-Path -LiteralPath $sidecarPath) { Copy-Item -LiteralPath $sidecarPath -Destination (Join-Path $backupRoot ($stamp + '-' + $sidecar)) -Force }
+        }
+    }
+
+    Get-ChildItem -LiteralPath $stage -Force | ForEach-Object {
+        if ($_.Name -eq 'backend') {
+            $backendTarget = Join-Path $AppRoot 'backend'
+            New-Item -ItemType Directory -Path $backendTarget -Force | Out-Null
+            Get-ChildItem -LiteralPath $_.FullName -Force | Where-Object { $_.Name -ne 'data' } | ForEach-Object {
+                Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $backendTarget $_.Name) -Recurse -Force
+            }
+        } else {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $AppRoot $_.Name) -Recurse -Force
+        }
+    }
+    Remove-Item -LiteralPath $PackagePath -Force -ErrorAction SilentlyContinue
+    Start-Process -FilePath (Join-Path $AppRoot 'CompanyWebLauncher.exe') -WorkingDirectory $AppRoot
+} catch {
+    $logPath = Join-Path $env:LOCALAPPDATA 'CompanyWebLauncher\update-error.log'
+    [IO.File]::WriteAllText($logPath, $_.Exception.ToString())
+        try { Start-Process -FilePath $LauncherPath -WorkingDirectory $AppRoot } catch { }
+} finally {
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+}
+""";
     }
 
     private void PopulateListenAddresses()

@@ -1,0 +1,6 @@
+{
+  "version": "1.0.1",
+  "packageUrl": "https://github.com/fanhonguo/company_web/raw/refs/heads/main/company-web-windows.zip?download=1",
+  "checksumUrl": "https://raw.githubusercontent.com/fanhonguo/company_web/main/company-web-windows.zip.sha256",
+  "releaseNotes": "新增访问地址设置和 GitHub 自动更新，更新时保留数据库并自动备份。"
+}
