@@ -13,38 +13,38 @@ class ApiError extends Error {
 const resourceDefinitions = {
   customers: {
     table: 'customers',
-    select: 'id, short_name, full_name, alias, nature, markup, note, monthly_settlement, h_contract_expiry, j_contract_expiry, pinyin_code, created_at, updated_at',
+    select: 'id, short_name, full_name, alias, nature, markup, note, monthly_settlement, h_contract_expiry, j_contract_expiry, pinyin_code, active, created_at, updated_at',
     order: 'short_name COLLATE NOCASE',
-    map: row => ({ id: row.id, shortName: row.short_name, fullName: row.full_name, alias: row.alias, nature: row.nature, markup: row.markup, note: row.note, monthlySettlement: row.monthly_settlement, hContractExpiry: row.h_contract_expiry, jContractExpiry: row.j_contract_expiry, pinyinCode: row.pinyin_code, createdAt: row.created_at, updatedAt: row.updated_at }),
+    map: row => ({ id: row.id, shortName: row.short_name, fullName: row.full_name, alias: row.alias, nature: row.nature, markup: row.markup, note: row.note, monthlySettlement: row.monthly_settlement, hContractExpiry: row.h_contract_expiry, jContractExpiry: row.j_contract_expiry, pinyinCode: row.pinyin_code, active: Boolean(row.active), createdAt: row.created_at, updatedAt: row.updated_at }),
     fields: ['shortName', 'fullName', 'alias', 'nature', 'markup', 'note', 'monthlySettlement', 'hContractExpiry', 'jContractExpiry', 'pinyinCode']
   },
   'company-natures': {
-    table: 'company_natures', select: 'id, name, note, usage_count, created_at', order: 'name COLLATE NOCASE',
-    map: row => ({ id: row.id, name: row.name, note: row.note, usageCount: row.usage_count, createdAt: row.created_at }), fields: ['name', 'note']
+    table: 'company_natures', select: 'id, name, note, usage_count, active, created_at', order: 'name COLLATE NOCASE',
+    map: row => ({ id: row.id, name: row.name, note: row.note, usageCount: row.usage_count, active: Boolean(row.active), createdAt: row.created_at }), fields: ['name', 'note']
   },
   ports: {
-    table: 'ports', select: 'id, name_en, code, name_cn, country, route, note, created_at, updated_at', order: 'name_en COLLATE NOCASE',
-    map: row => ({ id: row.id, nameEn: row.name_en, code: row.code, nameCn: row.name_cn, country: row.country, route: row.route, note: row.note, createdAt: row.created_at, updatedAt: row.updated_at }), fields: ['nameEn', 'code', 'nameCn', 'country', 'route', 'note']
+    table: 'ports', select: 'id, name_en, code, name_cn, country, route, note, active, created_at, updated_at', order: 'name_en COLLATE NOCASE',
+    map: row => ({ id: row.id, nameEn: row.name_en, code: row.code, nameCn: row.name_cn, country: row.country, route: row.route, note: row.note, active: Boolean(row.active), createdAt: row.created_at, updatedAt: row.updated_at }), fields: ['nameEn', 'code', 'nameCn', 'country', 'route', 'note']
   },
   carriers: {
-    table: 'carriers', select: 'id, code, english_name, chinese_name, bill_prefix, equipment_validity, release_fee, can_send_manifest, can_send_vgm, soc_holder_code, telex_original, consolidation_rule, overdue_fee_to, tracking_url, note, created_at, updated_at', order: 'code COLLATE NOCASE',
-    map: row => ({ id: row.id, code: row.code, englishName: row.english_name, chineseName: row.chinese_name, billPrefix: row.bill_prefix, equipmentValidity: row.equipment_validity, releaseFee: row.release_fee, canSendManifest: row.can_send_manifest, canSendVgm: row.can_send_vgm, socHolderCode: row.soc_holder_code, telexOriginal: row.telex_original, consolidationRule: row.consolidation_rule, overdueFeeTo: row.overdue_fee_to, trackingUrl: row.tracking_url, note: row.note, createdAt: row.created_at, updatedAt: row.updated_at }), fields: ['code', 'englishName', 'chineseName', 'billPrefix', 'equipmentValidity', 'releaseFee', 'canSendManifest', 'canSendVgm', 'socHolderCode', 'telexOriginal', 'consolidationRule', 'overdueFeeTo', 'trackingUrl', 'note']
+    table: 'carriers', select: 'id, code, english_name, chinese_name, bill_prefix, equipment_validity, release_fee, can_send_manifest, can_send_vgm, soc_holder_code, telex_original, consolidation_rule, overdue_fee_to, tracking_url, note, active, created_at, updated_at', order: 'code COLLATE NOCASE',
+    map: row => ({ id: row.id, code: row.code, englishName: row.english_name, chineseName: row.chinese_name, billPrefix: row.bill_prefix, equipmentValidity: row.equipment_validity, releaseFee: row.release_fee, canSendManifest: row.can_send_manifest, canSendVgm: row.can_send_vgm, socHolderCode: row.soc_holder_code, telexOriginal: row.telex_original, consolidationRule: row.consolidation_rule, overdueFeeTo: row.overdue_fee_to, trackingUrl: row.tracking_url, note: row.note, active: Boolean(row.active), createdAt: row.created_at, updatedAt: row.updated_at }), fields: ['code', 'englishName', 'chineseName', 'billPrefix', 'equipmentValidity', 'releaseFee', 'canSendManifest', 'canSendVgm', 'socHolderCode', 'telexOriginal', 'consolidationRule', 'overdueFeeTo', 'trackingUrl', 'note']
   },
   'container-types': {
-    table: 'container_types', select: 'id, name, carrier_code, carrier_name, size, note, created_at', order: 'name COLLATE NOCASE',
-    map: row => ({ id: row.id, name: row.name, carrierCode: row.carrier_code, carrierName: row.carrier_name, size: row.size, note: row.note, createdAt: row.created_at }), fields: ['name', 'carrierCode', 'carrierName', 'size', 'note']
+    table: 'container_types', select: 'id, name, carrier_code, carrier_name, size, note, active, created_at', order: 'name COLLATE NOCASE',
+    map: row => ({ id: row.id, name: row.name, carrierCode: row.carrier_code, carrierName: row.carrier_name, size: row.size, note: row.note, active: Boolean(row.active), createdAt: row.created_at }), fields: ['name', 'carrierCode', 'carrierName', 'size', 'note']
   },
   'package-types': {
-    table: 'package_types', select: 'id, name, created_at', order: 'name COLLATE NOCASE',
-    map: row => ({ id: row.id, name: row.name, createdAt: row.created_at }), fields: ['name']
+    table: 'package_types', select: 'id, name, active, created_at', order: 'name COLLATE NOCASE',
+    map: row => ({ id: row.id, name: row.name, active: Boolean(row.active), createdAt: row.created_at }), fields: ['name']
   },
   vessels: {
-    table: 'vessels', select: 'id, name_en, vessel_no, name_cn, created_at', order: 'name_en COLLATE NOCASE',
-    map: row => ({ id: row.id, nameEn: row.name_en, vesselNo: row.vessel_no, nameCn: row.name_cn, createdAt: row.created_at }), fields: ['nameEn', 'vesselNo', 'nameCn']
+    table: 'vessels', select: 'id, name_en, vessel_no, name_cn, active, created_at', order: 'name_en COLLATE NOCASE',
+    map: row => ({ id: row.id, nameEn: row.name_en, vesselNo: row.vessel_no, nameCn: row.name_cn, active: Boolean(row.active), createdAt: row.created_at }), fields: ['nameEn', 'vesselNo', 'nameCn']
   },
   'fee-items': {
-    table: 'fee_items', select: 'id, name, code, direction, currency, note, created_at', order: 'name COLLATE NOCASE',
-    map: row => ({ id: row.id, name: row.name, code: row.code, direction: row.direction, currency: row.currency, note: row.note, createdAt: row.created_at }), fields: ['name', 'code', 'direction', 'currency', 'note']
+    table: 'fee_items', select: 'id, name, code, direction, currency, note, active, created_at', order: 'name COLLATE NOCASE',
+    map: row => ({ id: row.id, name: row.name, code: row.code, direction: row.direction, currency: row.currency, note: row.note, active: Boolean(row.active), createdAt: row.created_at }), fields: ['name', 'code', 'direction', 'currency', 'note']
   }
 };
 
@@ -53,7 +53,10 @@ const number = (value, fallback = 0) => {
   const result = Number(value);
   return Number.isFinite(result) ? result : fallback;
 };
-const integer = (value, fallback) => Math.max(0, Math.floor(number(value, fallback)));
+const integer = (value, fallback = 0) => {
+  if (value === undefined || value === null || String(value).trim() === '') return Math.max(0, Math.floor(fallback));
+  return Math.max(0, Math.floor(number(value, fallback)));
+};
 const passwordKey = ['pass', 'word'].join('');
 
 function ok(data, meta = {}) { return { status: 200, body: { data, meta, error: null } }; }
@@ -85,6 +88,10 @@ function userView(user) {
   return { id: user.id, username: user.username, displayName: user.display_name, role: user.role, workspaceId: user.workspace_id };
 }
 
+function requireRole(session, roles) {
+  if (!roles.includes(session.user.role)) throw new ApiError(403, 'FORBIDDEN', '当前账户没有执行此操作的权限');
+}
+
 function listMasterData(db, session, resource, query) {
   const definition = resourceDefinitions[resource];
   if (!definition) throw new ApiError(404, 'RESOURCE_NOT_FOUND', '基础资料类型不存在');
@@ -93,6 +100,7 @@ function listMasterData(db, session, resource, query) {
   const keyword = text(query.get('q'));
   const where = ['workspace_id = ?'];
   const params = [session.workspaceId];
+  if (query.get('includeInactive') !== '1') where.push('active = 1');
   if (keyword) {
     where.push(`(${definition.fields.map(field => {
       const column = field.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
@@ -106,6 +114,7 @@ function listMasterData(db, session, resource, query) {
 }
 
 function createMasterData(db, session, resource, body) {
+  requireRole(session, ['admin']);
   const definition = resourceDefinitions[resource];
   if (!definition) throw new ApiError(404, 'RESOURCE_NOT_FOUND', '基础资料类型不存在');
   const createdAt = now();
@@ -141,6 +150,56 @@ function createMasterData(db, session, resource, body) {
   audit(db, session, 'create', resource, id, body);
   const row = db.prepare(`SELECT ${definition.select} FROM ${definition.table} WHERE id = ? AND workspace_id = ?`).get(id, session.workspaceId);
   return created(definition.map(row));
+}
+
+function patchMasterData(db, session, resource, id, body) {
+  requireRole(session, ['admin']);
+  const definition = resourceDefinitions[resource];
+  if (!definition) throw new ApiError(404, 'RESOURCE_NOT_FOUND', '基础资料类型不存在');
+  if (!Number.isInteger(id)) throw new ApiError(400, 'INVALID_ID', '基础资料编号无效');
+  const existing = db.prepare(`SELECT * FROM ${definition.table} WHERE id = ? AND workspace_id = ?`).get(id, session.workspaceId);
+  if (!existing) throw new ApiError(404, 'MASTER_DATA_NOT_FOUND', '基础资料不存在');
+  const assignments = [];
+  const values = [];
+  for (const field of definition.fields) {
+    if (!Object.hasOwn(body, field)) continue;
+    const column = field.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
+    assignments.push(`${column} = ?`);
+    values.push(text(body[field], existing[column]));
+  }
+  if (Object.hasOwn(body, 'active')) {
+    assignments.push('active = ?');
+    values.push(body.active === false || body.active === 0 || body.active === '0' ? 0 : 1);
+  }
+  if (!assignments.length) return ok(definition.map(existing));
+  if (definition.table === 'customers' || definition.table === 'ports' || definition.table === 'carriers') {
+    assignments.push('updated_at = ?');
+    values.push(now());
+  }
+  values.push(id, session.workspaceId);
+  db.prepare(`UPDATE ${definition.table} SET ${assignments.join(', ')} WHERE id = ? AND workspace_id = ?`).run(...values);
+  audit(db, session, 'update', resource, id, body);
+  const row = db.prepare(`SELECT ${definition.select} FROM ${definition.table} WHERE id = ? AND workspace_id = ?`).get(id, session.workspaceId);
+  return ok(definition.map(row));
+}
+
+function exportMasterData(db, session, resource, query) {
+  const definition = resourceDefinitions[resource];
+  if (!definition) throw new ApiError(404, 'RESOURCE_NOT_FOUND', '基础资料类型不存在');
+  const listed = listMasterData(db, session, resource, query);
+  return ok({ resource, fields: definition.fields, rows: listed.body.data }, listed.body.meta);
+}
+
+function importMasterData(db, session, resource, body) {
+  requireRole(session, ['admin']);
+  const definition = resourceDefinitions[resource];
+  if (!definition) throw new ApiError(404, 'RESOURCE_NOT_FOUND', '基础资料类型不存在');
+  const rows = Array.isArray(body.rows) ? body.rows : [];
+  if (!rows.length || rows.length > 500) throw new ApiError(400, 'VALIDATION_ERROR', '导入记录数量必须在 1 到 500 条之间');
+  return transaction(db, () => {
+    const createdRows = rows.map(row => createMasterData(db, session, resource, row).body.data);
+    return created(createdRows);
+  });
 }
 
 function orderView(db, row) {
@@ -266,6 +325,23 @@ function createApp({ db, workspaceCode = 'HYJ', tokenTtlMs = 8 * 60 * 60 * 1000 
       if (method === 'GET' && url.pathname === '/api/v1/me') return ok({ user: userView(session.user), workspace: db.prepare('SELECT id, code, name FROM workspaces WHERE id = ?').get(session.workspaceId) });
       if (parts[0] !== 'api' || parts[1] !== 'v1') throw new ApiError(404, 'NOT_FOUND', '接口不存在');
       if (parts[2] === 'master-data' && parts.length === 4) return method === 'GET' ? listMasterData(db, session, parts[3], url.searchParams) : method === 'POST' ? createMasterData(db, session, parts[3], request.body || {}) : (() => { throw new ApiError(405, 'METHOD_NOT_ALLOWED', '请求方法不支持'); })();
+      if (parts[2] === 'master-data' && parts.length === 5) {
+        if (parts[4] === 'export' && method === 'GET') return exportMasterData(db, session, parts[3], url.searchParams);
+        if (parts[4] === 'import' && method === 'POST') return importMasterData(db, session, parts[3], request.body || {});
+        const id = Number(parts[4]);
+        if (method === 'PATCH') return patchMasterData(db, session, parts[3], id, request.body || {});
+        throw new ApiError(405, 'METHOD_NOT_ALLOWED', '请求方法不支持');
+      }
+      if (parts[2] === 'inquiries' && parts.length === 3) return method === 'GET' ? listInquiries(db, session, url.searchParams) : method === 'POST' ? createInquiry(db, session, request.body || {}) : (() => { throw new ApiError(405, 'METHOD_NOT_ALLOWED', '请求方法不支持'); })();
+      if (parts[2] === 'inquiries' && parts.length === 5 && parts[4] === 'convert-to-order') {
+        const id = Number(parts[3]); if (!Number.isInteger(id)) throw new ApiError(400, 'INVALID_ID', '询价编号无效');
+        return method === 'POST' ? convertInquiryToOrder(db, session, id, request.body || {}) : (() => { throw new ApiError(405, 'METHOD_NOT_ALLOWED', '请求方法不支持'); })();
+      }
+      if (parts[2] === 'inquiries' && parts.length === 4) {
+        const id = Number(parts[3]); if (!Number.isInteger(id)) throw new ApiError(400, 'INVALID_ID', '询价编号无效');
+        if (method === 'GET') { const row = inquiryRow(db, session.workspaceId, id); if (!row) throw new ApiError(404, 'INQUIRY_NOT_FOUND', '询价不存在'); return ok(inquiryView(db, row)); }
+        if (method === 'PATCH') return patchInquiry(db, session, id, request.body || {});
+      }
       if (parts[2] === 'orders' && parts.length === 3) return method === 'GET' ? listOrders(db, session, url.searchParams) : method === 'POST' ? createOrder(db, session, request.body || {}) : (() => { throw new ApiError(405, 'METHOD_NOT_ALLOWED', '请求方法不支持'); })();
       if (parts[2] === 'orders' && parts.length >= 4) {
         const id = Number(parts[3]); if (!Number.isInteger(id)) throw new ApiError(400, 'INVALID_ID', '托单编号无效');
@@ -279,6 +355,15 @@ function createApp({ db, workspaceCode = 'HYJ', tokenTtlMs = 8 * 60 * 60 * 1000 
       if (parts[2] === 'bills' && parts.length === 4 && parts[3] === 'from-expenses' && method === 'POST') return createBill(db, session, request.body || {});
       if (parts[2] === 'bills' && parts.length === 3 && method === 'GET') return ok(db.prepare('SELECT * FROM bills WHERE workspace_id = ? ORDER BY id DESC').all(session.workspaceId).map(row => billView(db, row)));
       if (parts[2] === 'bills' && parts.length === 4 && method === 'GET') { const row = db.prepare('SELECT * FROM bills WHERE workspace_id = ? AND id = ?').get(session.workspaceId, Number(parts[3])); if (!row) throw new ApiError(404, 'BILL_NOT_FOUND', '账单不存在'); return ok(billView(db, row)); }
+      if (parts[2] === 'reconciliations' && parts.length === 3 && method === 'GET') return listReconciliations(db, session, url.searchParams);
+      if (parts[2] === 'reconciliations' && parts.length === 5 && parts[4] === 'confirm' && method === 'POST') return confirmReconciliation(db, session, Number(parts[3]));
+      if (parts[2] === 'reconciliations' && parts.length === 5 && parts[4] === 'writeoff' && method === 'POST') return writeoffReconciliation(db, session, Number(parts[3]), request.body || {});
+      if (parts[2] === 'invoices' && parts.length === 3 && method === 'GET') return listInvoices(db, session, url.searchParams);
+      if (parts[2] === 'invoices' && parts.length === 4 && parts[3] !== 'issue' && parts[3] !== 'confirm' && method === 'GET') return getInvoice(db, session, Number(parts[3]));
+      if (parts[2] === 'invoices' && parts.length === 5 && parts[4] === 'issue' && method === 'POST') return issueInvoice(db, session, Number(parts[3]));
+      if (parts[2] === 'invoices' && parts.length === 5 && parts[4] === 'confirm' && method === 'POST') return confirmInvoice(db, session, Number(parts[3]));
+      if (parts[2] === 'ledgers' && parts.length === 4 && ['receivable', 'payable'].includes(parts[3]) && method === 'GET') return listCashLedger(db, session, parts[3]);
+      if (parts[2] === 'writeoffs' && parts.length === 3 && method === 'GET') return listWriteoffs(db, session);
       if (parts[2] === 'profit-summary' && method === 'GET') return profitSummary(db, session, url.searchParams);
       if (parts[2] === 'business-register' && method === 'GET') return listOrders(db, session, url.searchParams);
       throw new ApiError(404, 'NOT_FOUND', '接口不存在');
@@ -305,5 +390,132 @@ function createApp({ db, workspaceCode = 'HYJ', tokenTtlMs = 8 * 60 * 60 * 1000 
 function completeNode(db, session, orderId, nodeKey) {
   const row = orderRow(db, session.workspaceId, orderId); if (!row) throw new ApiError(404, 'ORDER_NOT_FOUND', '托单不存在'); const node = db.prepare('SELECT * FROM order_nodes WHERE order_id = ? AND node_key = ?').get(orderId, nodeKey); if (!node) throw new ApiError(404, 'NODE_NOT_FOUND', '业务节点不存在'); const completedAt = now(); db.prepare('UPDATE order_nodes SET status = ?, completed_at = ?, completed_by = ? WHERE id = ?').run('已完成', completedAt, session.user.id, node.id); audit(db, session, 'complete', 'order-node', node.id, { orderId, nodeKey }); return ok({ id: node.id, key: node.node_key, name: node.name, status: '已完成', completedAt });
 }
+
+function parseJson(value, fallback = []) {
+  try { const parsed = JSON.parse(value || ''); return parsed ?? fallback; } catch { return fallback; }
+}
+
+function dateOnly(value = now()) { return String(value).slice(0, 10); }
+function dateAfter(value, days) { const date = new Date(`${dateOnly(value)}T00:00:00.000Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); }
+
+function inquiryRow(db, workspaceId, id) {
+  return db.prepare('SELECT * FROM inquiries WHERE workspace_id = ? AND id = ?').get(workspaceId, id);
+}
+
+function inquiryView(db, row) {
+  const lines = db.prepare('SELECT id, container_type, quantity, customer_price, currency, remark, sources_json FROM inquiry_lines WHERE inquiry_id = ? ORDER BY id').all(row.id);
+  return { id: row.id, inquiryNo: row.inquiry_no, date: row.inquiry_date, status: row.status, customer: row.customer_name, origin: row.origin_port, destination: row.destination_port, route: row.route, orderId: row.order_id, order: row.order_id ? db.prepare('SELECT order_no FROM orders WHERE id = ?').get(row.order_id)?.order_no || '' : '', note: row.note, lines: lines.map(line => ({ type: line.container_type, qty: line.quantity, price: line.customer_price, currency: line.currency, remark: line.remark, sources: parseJson(line.sources_json) })), createdAt: row.created_at, updatedAt: row.updated_at };
+}
+
+function listInquiries(db, session, query) {
+  const where = ['workspace_id = ?']; const params = [session.workspaceId];
+  if (query.get('status')) { where.push('status = ?'); params.push(query.get('status')); }
+  if (query.get('origin')) { where.push('origin_port = ?'); params.push(query.get('origin')); }
+  if (query.get('destination')) { where.push('destination_port = ?'); params.push(query.get('destination')); }
+  if (query.get('startDate')) { where.push('inquiry_date >= ?'); params.push(query.get('startDate')); }
+  if (query.get('endDate')) { where.push('inquiry_date <= ?'); params.push(query.get('endDate')); }
+  if (query.get('q')) { const keyword = `%${query.get('q')}%`; where.push('(inquiry_no LIKE ? OR customer_name LIKE ? OR origin_port LIKE ? OR destination_port LIKE ? OR route LIKE ? OR note LIKE ?)'); params.push(...Array(6).fill(keyword)); }
+  const limit = Math.min(200, Math.max(1, integer(query.get('limit'), 50))); const offset = integer(query.get('offset'), 0);
+  const rows = db.prepare(`SELECT * FROM inquiries WHERE ${where.join(' AND ')} ORDER BY inquiry_date DESC, id DESC LIMIT ? OFFSET ?`).all(...params, limit, offset);
+  const total = db.prepare(`SELECT COUNT(*) AS count FROM inquiries WHERE ${where.join(' AND ')}`).get(...params).count;
+  return ok(rows.map(row => inquiryView(db, row)), { limit, offset, total: Number(total) });
+}
+
+function inquiryPayload(body, existing = null) {
+  const date = text(body.date, existing?.inquiry_date || dateOnly());
+  const status = text(body.status, existing?.status || '待报价');
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ApiError(400, 'VALIDATION_ERROR', '询价日期格式无效');
+  if (!text(body.customer, existing?.customer_name)) throw new ApiError(400, 'VALIDATION_ERROR', '客户名称不能为空');
+  if (!['待报价', '已报价', '已订舱', '已过期', '已取消'].includes(status)) throw new ApiError(400, 'VALIDATION_ERROR', '询价状态无效');
+  const lines = Array.isArray(body.lines) ? body.lines : [];
+  return { date, status, customer: text(body.customer, existing?.customer_name), origin: text(body.origin, existing?.origin_port), destination: text(body.destination, existing?.destination_port), route: text(body.route, existing?.route), orderId: body.orderId === undefined ? existing?.order_id || null : (body.orderId ? Number(body.orderId) : null), note: text(body.note, existing?.note), lines };
+}
+
+function inquiryNumber(db, workspaceId, date) {
+  const prefix = `XJ${date.replaceAll('-', '').slice(2)}-`;
+  const count = db.prepare('SELECT COUNT(*) AS count FROM inquiries WHERE workspace_id = ? AND inquiry_no LIKE ?').get(workspaceId, `${prefix}%`).count + 1;
+  return `${prefix}${String(count).padStart(3, '0')}`;
+}
+
+function writeInquiryLines(db, inquiryId, lines) {
+  db.prepare('DELETE FROM inquiry_lines WHERE inquiry_id = ?').run(inquiryId);
+  for (const line of lines) {
+    const quantity = number(line.qty ?? line.quantity, 1); if (quantity < 0) throw new ApiError(400, 'VALIDATION_ERROR', '箱量不能小于零');
+    db.prepare('INSERT INTO inquiry_lines(inquiry_id, container_type, quantity, customer_price, currency, remark, sources_json) VALUES (?, ?, ?, ?, ?, ?, ?)').run(inquiryId, text(line.type || line.containerType), quantity, text(line.price), text(line.currency) || 'CNY', text(line.remark), JSON.stringify(Array.isArray(line.sources) ? line.sources : []));
+  }
+}
+
+function createInquiry(db, session, body) {
+  const payload = inquiryPayload(body); const createdAt = now();
+  return transaction(db, () => {
+    const inquiryNo = text(body.inquiryNo) || inquiryNumber(db, session.workspaceId, payload.date);
+    const result = db.prepare('INSERT INTO inquiries(workspace_id, inquiry_no, inquiry_date, status, customer_name, origin_port, destination_port, route, order_id, note, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(session.workspaceId, inquiryNo, payload.date, payload.status, payload.customer, payload.origin, payload.destination, payload.route, payload.orderId, payload.note, session.user.id, createdAt, createdAt);
+    const id = Number(result.lastInsertRowid); writeInquiryLines(db, id, payload.lines); audit(db, session, 'create', 'inquiry', id, { inquiryNo }); return created(inquiryView(db, inquiryRow(db, session.workspaceId, id)));
+  });
+}
+
+function patchInquiry(db, session, id, body) {
+  const existing = inquiryRow(db, session.workspaceId, id); if (!existing) throw new ApiError(404, 'INQUIRY_NOT_FOUND', '询价不存在'); const payload = inquiryPayload(body, existing); const updated = now();
+  return transaction(db, () => {
+    db.prepare('UPDATE inquiries SET inquiry_date=?, status=?, customer_name=?, origin_port=?, destination_port=?, route=?, order_id=?, note=?, updated_at=? WHERE id=? AND workspace_id=?').run(payload.date, payload.status, payload.customer, payload.origin, payload.destination, payload.route, payload.orderId, payload.note, updated, id, session.workspaceId);
+    if (Array.isArray(body.lines)) writeInquiryLines(db, id, payload.lines); audit(db, session, 'update', 'inquiry', id, body); return ok(inquiryView(db, inquiryRow(db, session.workspaceId, id)));
+  });
+}
+
+function convertInquiryToOrder(db, session, inquiryId, body) {
+  const inquiry = inquiryRow(db, session.workspaceId, inquiryId); if (!inquiry) throw new ApiError(404, 'INQUIRY_NOT_FOUND', '询价不存在'); if (inquiry.order_id) throw new ApiError(409, 'INQUIRY_ALREADY_CONVERTED', '该询价已经转为订单');
+  const lines = db.prepare('SELECT * FROM inquiry_lines WHERE inquiry_id = ? ORDER BY id').all(inquiryId); const first = lines[0]; const orderNo = text(body.orderNo) || `HYJ${dateOnly().replaceAll('-', '').slice(2)}-${String(db.prepare('SELECT COUNT(*) AS count FROM orders WHERE workspace_id = ?').get(session.workspaceId).count + 1).padStart(3, '0')}`; const createdAt = now();
+  return transaction(db, () => {
+    const result = db.prepare('INSERT INTO orders(workspace_id, order_no, status, customer_name, order_type, origin_port, destination_port, boxes, operator_name, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(session.workspaceId, orderNo, '待确认', inquiry.customer_name, text(body.orderType) || '海运', inquiry.origin_port, inquiry.destination_port, first ? `${first.quantity}X${first.container_type}` : '', session.user.display_name, inquiry.note, createdAt, createdAt);
+    const orderId = Number(result.lastInsertRowid);
+    for (const line of lines) db.prepare('INSERT INTO order_containers(order_id, container_type, quantity, package_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(orderId, line.container_type, Math.max(1, integer(line.quantity, 1)), '', createdAt, createdAt);
+    for (const [key, name] of [['booking', '订舱'], ['customs', '报关'], ['container', '做箱'], ['billConfirm', '提单确认']]) db.prepare('INSERT INTO order_nodes(order_id, node_key, name, status, description) VALUES (?, ?, ?, ?, ?)').run(orderId, key, name, '待处理', `${name}节点待处理`);
+    db.prepare('INSERT INTO order_status_history(order_id, status, changed_by, note, created_at) VALUES (?, ?, ?, ?, ?)').run(orderId, '待确认', session.user.id, '询价转托单', createdAt);
+    db.prepare('UPDATE inquiries SET status=?, order_id=?, updated_at=? WHERE id=?').run('已订舱', orderId, createdAt, inquiryId); audit(db, session, 'convert', 'inquiry', inquiryId, { orderId, orderNo }); audit(db, session, 'create', 'order', orderId, { orderNo, inquiryId });
+    return created(orderView(db, orderRow(db, session.workspaceId, orderId)));
+  });
+}
+
+function reconciliationRow(db, workspaceId, id) { return db.prepare('SELECT * FROM reconciliations WHERE workspace_id = ? AND id = ?').get(workspaceId, id); }
+
+function ensureBillFinanceRows(db, session) {
+  const bills = db.prepare('SELECT * FROM bills WHERE workspace_id = ? ORDER BY id DESC').all(session.workspaceId); const createdAt = now();
+  for (const bill of bills) {
+    const direction = bill.direction === '收入' ? '收款' : '付款'; const existing = db.prepare('SELECT id FROM reconciliations WHERE workspace_id = ? AND bill_id = ?').get(session.workspaceId, bill.id);
+    if (existing) continue;
+    const invoiceStatus = direction === '收款' ? '待签发' : '无需发票'; const recon = db.prepare('INSERT INTO reconciliations(workspace_id, bill_id, type, direction, order_id, customer_name, amount, currency, status, invoice_status, due_date, account, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(session.workspaceId, bill.id, direction === '收款' ? '收费对账' : '付款对账', direction, bill.order_id, bill.customer_name, bill.total_amount, bill.currency, '未对账', invoiceStatus, dateAfter(bill.created_at, 30), bill.customer_name, createdAt, createdAt);
+    db.prepare('INSERT INTO cash_ledgers(workspace_id, bill_id, reconciliation_id, direction, order_id, counterparty, amount, currency, status, ledger_date, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(session.workspaceId, bill.id, Number(recon.lastInsertRowid), direction, bill.order_id, bill.customer_name, bill.total_amount, bill.currency, direction === '收款' ? '待收款' : '待付款', dateAfter(bill.created_at, 30), session.user.id, createdAt, createdAt);
+  }
+}
+
+function reconciliationView(db, row) {
+  const bill = db.prepare('SELECT bill_no FROM bills WHERE id = ?').get(row.bill_id); const order = row.order_id ? db.prepare('SELECT order_no FROM orders WHERE id = ?').get(row.order_id) : null;
+  return { id: row.id, billId: row.bill_id, bill: bill?.bill_no || '', type: row.type, direction: row.direction, orderId: row.order_id, order: order?.order_no || '', customer: row.customer_name, account: row.account, amount: row.amount, currency: row.currency, status: row.status, invoiceStatus: row.invoice_status, dueDate: row.due_date, note: row.note, confirmedAt: row.confirmed_at };
+}
+
+function listReconciliations(db, session, query) {
+  ensureBillFinanceRows(db, session); const where = ['workspace_id = ?']; const params = [session.workspaceId]; if (query.get('status')) { where.push('status = ?'); params.push(query.get('status')); } if (query.get('direction')) { where.push('direction = ?'); params.push(query.get('direction')); } const rows = db.prepare(`SELECT * FROM reconciliations WHERE ${where.join(' AND ')} ORDER BY id DESC`).all(...params); return ok(rows.map(row => reconciliationView(db, row)));
+}
+
+function invoiceView(db, row) { const bill = db.prepare('SELECT bill_no FROM bills WHERE id = ?').get(row.bill_id); const order = row.order_id ? db.prepare('SELECT order_no FROM orders WHERE id = ?').get(row.order_id) : null; return { id: row.id, invoiceNo: row.invoice_no, billId: row.bill_id, bill: bill?.bill_no || '', type: row.type, direction: row.direction, orderId: row.order_id, order: order?.order_no || '', customer: row.customer_name, amount: row.amount, currency: row.currency, status: row.status, issueDate: row.issue_date || '-', confirmation: row.confirmation, createdAt: row.created_at }; }
+function listInvoices(db, session, query) { ensureBillFinanceRows(db, session); const where = ['workspace_id = ?']; const params = [session.workspaceId]; if (query.get('status')) { where.push('status = ?'); params.push(query.get('status')); } const rows = db.prepare(`SELECT * FROM invoices WHERE ${where.join(' AND ')} ORDER BY id DESC`).all(...params); return ok(rows.map(row => invoiceView(db, row))); }
+function getInvoice(db, session, id) { if (!Number.isInteger(id)) throw new ApiError(400, 'INVALID_ID', '发票编号无效'); const row = db.prepare('SELECT * FROM invoices WHERE workspace_id = ? AND id = ?').get(session.workspaceId, id); if (!row) throw new ApiError(404, 'INVOICE_NOT_FOUND', '发票不存在'); return ok(invoiceView(db, row)); }
+
+function confirmReconciliation(db, session, id) {
+  const row = reconciliationRow(db, session.workspaceId, id); if (!row) throw new ApiError(404, 'RECONCILIATION_NOT_FOUND', '对账记录不存在'); if (row.status !== '未对账') throw new ApiError(409, 'INVALID_RECONCILIATION_STATE', '当前记录不能重复确认对账'); const updated = now();
+  return transaction(db, () => {
+    db.prepare('UPDATE reconciliations SET status=?, confirmed_at=?, confirmed_by=?, updated_at=? WHERE id=?').run('已对账', updated, session.user.id, updated, id);
+    if (row.direction === '收款' && row.invoice_status === '待签发') { const month = updated.slice(0, 7).replace('-', ''); const count = db.prepare('SELECT COUNT(*) AS count FROM invoices WHERE workspace_id = ? AND invoice_no LIKE ?').get(session.workspaceId, `INV-${month}-%`).count + 1; const invoiceNo = `INV-${month}-${String(count).padStart(3, '0')}`; db.prepare('INSERT INTO invoices(workspace_id, bill_id, reconciliation_id, invoice_no, type, direction, order_id, customer_name, amount, currency, status, confirmation, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(session.workspaceId, row.bill_id, row.id, invoiceNo, '增值税普通发票', '收款', row.order_id, row.customer_name, row.amount, row.currency, '待签发', '待确认', session.user.id, updated, updated); }
+    db.prepare('UPDATE cash_ledgers SET status=?, updated_at=? WHERE workspace_id=? AND bill_id=?').run(row.direction === '收款' ? '待收款' : '待付款', updated, session.workspaceId, row.bill_id); audit(db, session, 'confirm', 'reconciliation', id, {}); return ok(reconciliationView(db, reconciliationRow(db, session.workspaceId, id)));
+  });
+}
+
+function issueInvoice(db, session, id) { const row = db.prepare('SELECT * FROM invoices WHERE workspace_id = ? AND id = ?').get(session.workspaceId, id); if (!row) throw new ApiError(404, 'INVOICE_NOT_FOUND', '发票不存在'); if (row.status !== '待签发') throw new ApiError(409, 'INVALID_INVOICE_STATE', '当前发票不能签发'); const updated = now(); db.prepare('UPDATE invoices SET status=?, issue_date=?, updated_at=? WHERE id=?').run('已签发', dateOnly(updated), updated, id); audit(db, session, 'issue', 'invoice', id, {}); return ok(invoiceView(db, db.prepare('SELECT * FROM invoices WHERE id = ?').get(id))); }
+function confirmInvoice(db, session, id) { const row = db.prepare('SELECT * FROM invoices WHERE workspace_id = ? AND id = ?').get(session.workspaceId, id); if (!row) throw new ApiError(404, 'INVOICE_NOT_FOUND', '发票不存在'); if (row.status !== '已签发') throw new ApiError(409, 'INVALID_INVOICE_STATE', '请先签发发票'); const updated = now(); db.prepare('UPDATE invoices SET status=?, confirmation=?, updated_at=? WHERE id=?').run('已确认', '已确认', updated, id); db.prepare('UPDATE reconciliations SET invoice_status=?, updated_at=? WHERE workspace_id=? AND bill_id=?').run('已确认', updated, session.workspaceId, row.bill_id); audit(db, session, 'confirm', 'invoice', id, {}); return ok(invoiceView(db, db.prepare('SELECT * FROM invoices WHERE id = ?').get(id))); }
+
+function writeoffReconciliation(db, session, id, body) { const row = reconciliationRow(db, session.workspaceId, id); if (!row) throw new ApiError(404, 'RECONCILIATION_NOT_FOUND', '对账记录不存在'); if (row.status !== '已对账') throw new ApiError(409, 'INVALID_RECONCILIATION_STATE', '只有已对账记录可以销账'); const createdAt = now(); return transaction(db, () => { const result = db.prepare('INSERT INTO writeoffs(workspace_id, bill_id, reconciliation_id, type, direction, order_id, customer_name, amount, currency, writeoff_date, operator_id, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(session.workspaceId, row.bill_id, row.id, row.direction === '收款' ? '收款销账' : '付款销账', row.direction, row.order_id, row.customer_name, row.amount, row.currency, text(body.writeoffDate) || dateOnly(createdAt), session.user.id, text(body.note), createdAt); db.prepare('UPDATE reconciliations SET status=?, updated_at=? WHERE id=?').run('已销账', createdAt, id); db.prepare('UPDATE cash_ledgers SET status=?, confirmed_at=?, updated_at=? WHERE workspace_id=? AND bill_id=?').run(row.direction === '收款' ? '已收款' : '已付款', createdAt, createdAt, session.workspaceId, row.bill_id); audit(db, session, 'writeoff', 'reconciliation', id, { writeoffId: Number(result.lastInsertRowid) }); return ok({ id: Number(result.lastInsertRowid), reconciliationId: id, status: '已销账', date: dateOnly(createdAt) }); }); }
+
+function listCashLedger(db, session, kind) { ensureBillFinanceRows(db, session); const direction = kind === 'receivable' ? '收款' : '付款'; const rows = db.prepare('SELECT * FROM cash_ledgers WHERE workspace_id = ? AND direction = ? ORDER BY id DESC').all(session.workspaceId, direction); return ok(rows.map(row => ({ id: row.id, billId: row.bill_id, reconciliationId: row.reconciliation_id, direction: row.direction, orderId: row.order_id, counterparty: row.counterparty, amount: row.amount, currency: row.currency, status: row.status, date: row.ledger_date, confirmedAt: row.confirmed_at }))); }
+function listWriteoffs(db, session) { const rows = db.prepare('SELECT * FROM writeoffs WHERE workspace_id = ? ORDER BY id DESC').all(session.workspaceId); return ok(rows.map(row => { const bill = db.prepare('SELECT bill_no FROM bills WHERE id = ?').get(row.bill_id); const order = row.order_id ? db.prepare('SELECT order_no FROM orders WHERE id = ?').get(row.order_id) : null; return { id: row.id, billId: row.bill_id, reconciliationId: row.reconciliation_id, bill: bill?.bill_no || '', type: row.type, direction: row.direction, orderId: row.order_id, order: order?.order_no || '', customer: row.customer_name, amount: row.amount, currency: row.currency, date: row.writeoff_date, operator: db.prepare('SELECT display_name FROM users WHERE id = ?').get(row.operator_id)?.display_name || '', note: row.note }; })); }
 
 module.exports = { createApp, ApiError };

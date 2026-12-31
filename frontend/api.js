@@ -98,16 +98,42 @@
     return { id: row.billNo, backendId: row.id, type: row.type, direction: row.direction, order: row.orderId ? String(row.orderId) : '', customer: row.customerName, amount: row.totalAmount, currency: row.currency, sourceCount: row.sourceCount, status: row.status, date: row.createdAt?.slice(0, 10), items: row.items || [] };
   }
 
+  function mapInquiry(row) {
+    const lines = (row.lines || []).map(line => ({ type: line.type, qty: line.qty, price: line.price, remark: line.remark, sources: line.sources || [] }));
+    return { id: row.inquiryNo, backendId: row.id, date: row.date, status: row.status, customer: row.customer, origin: row.origin, destination: row.destination, route: row.route, order: row.order, note: row.note, sources: lines[0]?.sources || [], lines };
+  }
+
+  function mapReconciliation(row) {
+    return { id: String(row.id), backendId: row.id, bill: row.bill, type: row.type, direction: row.direction, order: row.order, customer: row.customer, account: row.account, amount: row.amount, currency: row.currency, status: row.status, invoiceStatus: row.invoiceStatus, dueDate: row.dueDate, note: row.note };
+  }
+
+  function mapInvoice(row) {
+    return { id: String(row.id), backendId: row.id, bill: row.bill, type: row.type, direction: row.direction, order: row.order, customer: row.customer, amount: row.amount, currency: row.currency, status: row.status, issueDate: row.issueDate, confirmation: row.confirmation };
+  }
+
+  function mapWriteoff(row) {
+    return { id: String(row.id), backendId: row.id, bill: row.bill, type: row.type, direction: row.direction, order: row.order, customer: row.customer, amount: row.amount, currency: row.currency, date: row.date, operator: row.operator, note: row.note };
+  }
+
   async function hydrate(user) {
     const resourceNames = ['customers', 'company-natures', 'ports', 'carriers', 'container-types', 'package-types', 'vessels', 'fee-items'];
-    const [orders, expenses, bills, ...masterRows] = await Promise.all([
+    const [orders, expenses, bills, inquiries, reconciliations, invoices, receivable, payable, writeoffs, ...masterRows] = await Promise.all([
       request('/api/v1/orders?limit=200'), request('/api/v1/expenses'), request('/api/v1/bills'),
+      request('/api/v1/inquiries?limit=200'), request('/api/v1/reconciliations'), request('/api/v1/invoices'), request('/api/v1/ledgers/receivable'), request('/api/v1/ledgers/payable'), request('/api/v1/writeoffs'),
       ...resourceNames.map(resource => request(`/api/v1/master-data/${resource}?limit=200`))
     ]);
     const orderMap = new Map(orders.map(row => [row.id, row.orderNo]));
+    const mappedExpenses = expenses.map(mapExpense);
     const mappedBills = bills.map(row => ({ ...mapBill(row), order: orderMap.get(row.orderId) || '' }));
+    const expenseMap = new Map(mappedExpenses.map(row => [row.id, row]));
+    for (const bill of mappedBills) {
+      for (const item of bill.items || []) {
+        const expense = expenseMap.get(item.expenseId);
+        if (expense) expense.billId = bill.id;
+      }
+    }
     const masterData = Object.fromEntries(resourceNames.map((resource, index) => [resource, masterRows[index]]));
-    window.dispatchEvent(new CustomEvent('backend-data-loaded', { detail: { user, orders: orders.map(mapOrder), expenses: expenses.map(mapExpense), bills: mappedBills, masterData } }));
+    window.dispatchEvent(new CustomEvent('backend-data-loaded', { detail: { user, orders: orders.map(mapOrder), expenses: mappedExpenses, bills: mappedBills, inquiries: inquiries.map(mapInquiry), reconciliations: reconciliations.map(mapReconciliation), invoices: invoices.map(mapInvoice), receivable, payable, writeoffs: writeoffs.map(mapWriteoff), masterData } }));
   }
 
   async function refresh() {
@@ -133,8 +159,32 @@
     return result;
   }
 
+  async function completeNode(orderId, nodeKey) {
+    const result = await request(`/api/v1/orders/${orderId}/nodes/${encodeURIComponent(nodeKey)}/complete`, { method: 'POST', body: {} });
+    await refresh();
+    return result;
+  }
+
   async function createMasterData(resource, body) {
     const result = await request(`/api/v1/master-data/${resource}`, { method: 'POST', body });
+    await refresh();
+    return result;
+  }
+
+  async function updateMasterData(resource, id, body) {
+    const result = await request(`/api/v1/master-data/${resource}/${id}`, { method: 'PATCH', body });
+    await refresh();
+    return result;
+  }
+
+  async function saveInquiry(payload, id = null) {
+    const result = await request(id ? `/api/v1/inquiries/${id}` : '/api/v1/inquiries', { method: id ? 'PATCH' : 'POST', body: payload });
+    await refresh();
+    return result;
+  }
+
+  async function convertInquiry(id, body = {}) {
+    const result = await request(`/api/v1/inquiries/${id}/convert-to-order`, { method: 'POST', body });
     await refresh();
     return result;
   }
@@ -148,6 +198,6 @@
     } catch { showLogin('无法验证登录状态，请重新登录'); }
   }
 
-  window.companyApi = { request, login: showLogin, hydrate, refresh, saveOrder, saveExpense, createBill, createMasterData, getToken: () => accessToken };
+  window.companyApi = { request, login: showLogin, hydrate, refresh, saveOrder, saveExpense, createBill, completeNode, createMasterData, updateMasterData, saveInquiry, convertInquiry, getToken: () => accessToken };
   window.addEventListener('load', () => window.setTimeout(bootstrap, 0));
 })();

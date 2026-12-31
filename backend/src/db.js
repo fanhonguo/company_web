@@ -42,6 +42,7 @@ const schemaSql = `
     h_contract_expiry TEXT NOT NULL DEFAULT '',
     j_contract_expiry TEXT NOT NULL DEFAULT '',
     pinyin_code TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE(workspace_id, short_name)
@@ -52,6 +53,7 @@ const schemaSql = `
     name TEXT NOT NULL,
     note TEXT NOT NULL DEFAULT '',
     usage_count INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     UNIQUE(workspace_id, name)
   );
@@ -64,6 +66,7 @@ const schemaSql = `
     country TEXT NOT NULL DEFAULT '',
     route TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE(workspace_id, name_en),
@@ -86,6 +89,7 @@ const schemaSql = `
     overdue_fee_to TEXT NOT NULL DEFAULT '',
     tracking_url TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE(workspace_id, code)
@@ -98,6 +102,7 @@ const schemaSql = `
     carrier_name TEXT NOT NULL DEFAULT '',
     size TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     UNIQUE(workspace_id, name)
   );
@@ -105,6 +110,7 @@ const schemaSql = `
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     UNIQUE(workspace_id, name)
   );
@@ -114,6 +120,7 @@ const schemaSql = `
     name_en TEXT NOT NULL,
     vessel_no TEXT NOT NULL DEFAULT '',
     name_cn TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     UNIQUE(workspace_id, name_en)
   );
@@ -125,6 +132,7 @@ const schemaSql = `
     direction TEXT NOT NULL DEFAULT '支出',
     currency TEXT NOT NULL DEFAULT 'CNY',
     note TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     UNIQUE(workspace_id, name),
     UNIQUE(workspace_id, code)
@@ -238,6 +246,109 @@ const schemaSql = `
     amount REAL NOT NULL DEFAULT 0,
     UNIQUE(bill_id, expense_id)
   );
+  CREATE TABLE IF NOT EXISTS inquiries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    inquiry_no TEXT NOT NULL,
+    inquiry_date TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT '待报价',
+    customer_name TEXT NOT NULL DEFAULT '',
+    origin_port TEXT NOT NULL DEFAULT '',
+    destination_port TEXT NOT NULL DEFAULT '',
+    route TEXT NOT NULL DEFAULT '',
+    order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(workspace_id, inquiry_no)
+  );
+  CREATE TABLE IF NOT EXISTS inquiry_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    inquiry_id INTEGER NOT NULL REFERENCES inquiries(id) ON DELETE CASCADE,
+    container_type TEXT NOT NULL DEFAULT '',
+    quantity REAL NOT NULL DEFAULT 1 CHECK(quantity >= 0),
+    customer_price TEXT NOT NULL DEFAULT '',
+    currency TEXT NOT NULL DEFAULT 'CNY',
+    remark TEXT NOT NULL DEFAULT '',
+    sources_json TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE TABLE IF NOT EXISTS reconciliations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
+    type TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK(direction IN ('收款','付款')),
+    order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+    customer_name TEXT NOT NULL DEFAULT '',
+    amount REAL NOT NULL DEFAULT 0 CHECK(amount >= 0),
+    currency TEXT NOT NULL DEFAULT 'CNY',
+    status TEXT NOT NULL DEFAULT '未对账',
+    invoice_status TEXT NOT NULL DEFAULT '无需发票',
+    due_date TEXT NOT NULL DEFAULT '',
+    account TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    confirmed_at TEXT,
+    confirmed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(workspace_id, bill_id)
+  );
+  CREATE TABLE IF NOT EXISTS invoices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
+    reconciliation_id INTEGER REFERENCES reconciliations(id) ON DELETE SET NULL,
+    invoice_no TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT '增值税普通发票',
+    direction TEXT NOT NULL DEFAULT '收款',
+    order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+    customer_name TEXT NOT NULL DEFAULT '',
+    amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'CNY',
+    status TEXT NOT NULL DEFAULT '待签发',
+    issue_date TEXT NOT NULL DEFAULT '',
+    confirmation TEXT NOT NULL DEFAULT '待确认',
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(workspace_id, invoice_no),
+    UNIQUE(workspace_id, bill_id)
+  );
+  CREATE TABLE IF NOT EXISTS cash_ledgers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
+    reconciliation_id INTEGER REFERENCES reconciliations(id) ON DELETE SET NULL,
+    direction TEXT NOT NULL CHECK(direction IN ('收款','付款')),
+    order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+    counterparty TEXT NOT NULL DEFAULT '',
+    amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'CNY',
+    status TEXT NOT NULL DEFAULT '待收款',
+    ledger_date TEXT NOT NULL DEFAULT '',
+    confirmed_at TEXT,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(workspace_id, bill_id)
+  );
+  CREATE TABLE IF NOT EXISTS writeoffs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE RESTRICT,
+    reconciliation_id INTEGER REFERENCES reconciliations(id) ON DELETE SET NULL,
+    type TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK(direction IN ('收款','付款')),
+    order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+    customer_name TEXT NOT NULL DEFAULT '',
+    amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'CNY',
+    writeoff_date TEXT NOT NULL DEFAULT '',
+    operator_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS audit_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL,
@@ -250,11 +361,23 @@ const schemaSql = `
   );
 `;
 
+const masterTables = ['customers', 'company_natures', 'ports', 'carriers', 'container_types', 'package_types', 'vessels', 'fee_items'];
+
+function ensureMasterDataColumns(db) {
+  for (const table of masterTables) {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+    if (!columns.some(column => column.name === 'active')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN active INTEGER NOT NULL DEFAULT 1`);
+    }
+  }
+}
+
 function createDatabase(filename, { seed = true } = {}) {
   if (filename !== ':memory:') fs.mkdirSync(path.dirname(filename), { recursive: true });
   const db = new DatabaseSync(filename);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(schemaSql);
+  ensureMasterDataColumns(db);
   const version = db.prepare('SELECT MAX(version) AS version FROM schema_versions').get()?.version || 0;
   if (!version) db.prepare('INSERT INTO schema_versions(version, applied_at) VALUES (?, ?)').run(1, now());
   if (seed) seedDatabase(db);

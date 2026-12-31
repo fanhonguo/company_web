@@ -19,6 +19,16 @@ npm --prefix backend start
 npm --prefix backend test
 ```
 
+## 数据库备份
+
+运行下面的命令会在 `backend/backups/` 生成一致性 SQLite 备份文件，运行数据库不会被修改。
+
+```powershell
+npm --prefix backend run backup
+```
+
+可通过 `DATABASE_FILE` 和 `BACKUP_DIR` 环境变量指定源数据库和备份目录。
+
 ## 演示登录
 
 ```json

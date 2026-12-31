@@ -353,6 +353,13 @@ function backendMasterValues(pageName) {
   return (source[resource] || []).map(masterValueMappers[pageName]);
 }
 
+function backendMasterRecords(pageName) {
+  const resource = masterResourceNames[pageName];
+  const source = window.companyData?.masterData;
+  if (!resource || !source || !Object.hasOwn(source, resource)) return null;
+  return (source[resource] || []).map(row => ({ values: masterValueMappers[pageName](row), index: -1, session: false, backendId: row.id, active: row.active !== false }));
+}
+
 function listHeading(title, caption, subtitle, actions = '') {
   return `<section class="page-heading order-page-heading">
     <div><div class="eyebrow"><span class="eyebrow-line"></span> ${caption}</div>
@@ -390,17 +397,22 @@ function showRecordList(pageName) {
   if (!sessionRecords.has(pageName)) sessionRecords.set(pageName, []);
   const added = sessionRecords.get(pageName);
   let editingIndex = null;
+  let editingBackendId = null;
   const getRows = () => [
     ...added.map((values, index) => ({ values, index, session: true })),
-    ...(backendMasterValues(pageName) || definition.rows()).map(values => ({ values, index: -1, session: false }))
+    ...(backendMasterRecords(pageName) || definition.rows().map(values => ({ values, index: -1, session: false })))
   ];
-  const actionMarkup = (index, session) => `<div class="row-actions"><button type="button" class="row-action" data-record-edit="${index}" ${session ? '' : 'title="演示资料"'}>编辑</button><button type="button" class="row-action record-delete-action" data-record-delete="${index}" ${session ? '' : 'title="演示资料"'}>删除</button></div>`;
+  const actionMarkup = record => {
+    if (record.session) return `<div class="row-actions"><button type="button" class="row-action" data-record-edit="${record.index}">编辑</button><button type="button" class="row-action record-delete-action" data-record-delete="${record.index}">删除</button></div>`;
+    if (record.backendId) return `<div class="row-actions"><button type="button" class="row-action" data-record-edit-backend="${record.backendId}">编辑</button><button type="button" class="row-action record-disable-action" data-record-disable="${record.backendId}">${record.active ? '停用' : '启用'}</button></div>`;
+    return '<div class="row-actions"><span class="recon-action-muted">演示资料</span></div>';
+  };
 
   contentArea.innerHTML = listHeading(pageName, 'MASTER DATA', '维护' + pageName + '信息，字段与客户资料表保持一致。',
-    `<button class="button button-primary" id="addRecord" aria-expanded="false" aria-controls="recordForm"><span data-icon="plus"></span>${addLabel}</button>`) +
+    `<div class="heading-actions"><button class="button button-secondary" id="exportRecord"><span data-icon="download"></span>导出</button><label class="button button-secondary" for="importRecord">导入<input type="file" id="importRecord" accept="application/json,.json" hidden></label><button class="button button-primary" id="addRecord" aria-expanded="false" aria-controls="recordForm"><span data-icon="plus"></span>${addLabel}</button></div>`) +
     `<section class="panel business-panel">
-      <div class="business-toolbar">
-        <div class="business-filter-group"><label>快速筛选<input type="search" placeholder="${labels.join(' / ')}"></label></div>
+       <div class="business-toolbar">
+         <div class="business-filter-group"><label>快速筛选<input type="search" placeholder="${labels.join(' / ')}"></label><label class="master-inactive-toggle"><input type="checkbox" id="includeInactiveRecords"> 显示已停用</label></div>
       </div>
       <form id="recordForm" hidden>
         <div class="form-grid">${formFields.map(([label, key], i) => formInput(label, 'entry' + i, '', 'text', i === 0)).join('')}</div>
@@ -410,27 +422,38 @@ function showRecordList(pageName) {
         <colgroup>${columns.map(([key, label, width]) => `<col data-record-column="${key}" style="width:${width}px">`).join('')}</colgroup>
         <thead><tr>${columns.map(([key, label]) => `<th data-record-column="${key}" draggable="true"><span class="table-head-label">${label}</span><span class="resize-handle" title="拖动调整列宽"></span></th>`).join('')}</tr></thead><tbody></tbody>
       </table></div>
-      <div class="business-footer"><span id="recordCount" aria-live="polite"></span><span>新增记录仅在本次会话中保留</span></div>
+       <div class="business-footer"><span id="recordCount" aria-live="polite"></span><span>后端资料支持编辑和停用，演示资料仅供参考</span></div>
     </section>`;
 
   const search = contentArea.querySelector('input[type="search"]');
   const form = contentArea.querySelector('#recordForm');
   const add = contentArea.querySelector('#addRecord');
+  const exportButton = contentArea.querySelector('#exportRecord');
+  const importInput = contentArea.querySelector('#importRecord');
+  const includeInactive = contentArea.querySelector('#includeInactiveRecords');
   const fields = [...form.querySelectorAll('input')];
   const render = () => {
     const keyword = search.value.trim().toLowerCase();
     const visibleRows = getRows().filter(record => record.values.join(' ').toLowerCase().includes(keyword));
-    const rows = visibleRows.map(record => [...record.values, { html: actionMarkup(record.index, record.session) }]);
+     const rows = visibleRows.map(record => [...record.values, { html: actionMarkup(record) }]);
     fillRecordTable(rows, keyword ? '没有匹配的记录' : '暂无记录');
     enableColumnTableInteractions(contentArea.querySelector('.record-table'), { prefKey: `freight-record-${pageName}`, keyAttribute: 'data-record-column', minWidth: 80 });
     contentArea.querySelector('#recordCount').textContent = `共 ${visibleRows.length} 条记录`;
-    contentArea.querySelectorAll('[data-record-edit]').forEach(button => button.addEventListener('click', () => {
+     contentArea.querySelectorAll('[data-record-edit]').forEach(button => button.addEventListener('click', () => {
       const index = Number(button.dataset.recordEdit);
-      if (index < 0) return showToast('演示资料暂不支持直接编辑');
       editingIndex = index;
+       editingBackendId = null;
       fields.forEach((input, fieldIndex) => { input.value = added[index]?.[fieldIndex] || ''; });
       toggle(true);
     }));
+     contentArea.querySelectorAll('[data-record-edit-backend]').forEach(button => button.addEventListener('click', () => {
+       const record = getRows().find(item => item.backendId === Number(button.dataset.recordEditBackend));
+       if (!record) return showToast('资料记录不存在');
+       editingIndex = null;
+       editingBackendId = record.backendId;
+       fields.forEach((input, fieldIndex) => { input.value = record.values[fieldIndex] || ''; });
+       toggle(true);
+     }));
     contentArea.querySelectorAll('[data-record-delete]').forEach(button => button.addEventListener('click', () => {
       const index = Number(button.dataset.recordDelete);
       if (index < 0) return showToast('演示资料暂不支持删除');
@@ -439,31 +462,78 @@ function showRecordList(pageName) {
       render();
       showToast(field + '已删除');
     }));
+     contentArea.querySelectorAll('[data-record-disable]').forEach(button => button.addEventListener('click', async () => {
+       const record = getRows().find(item => item.backendId === Number(button.dataset.recordDisable));
+       if (!record || !window.companyApi?.getToken()) return showToast('演示资料暂不支持停用');
+       try {
+         await window.companyApi.updateMasterData(masterResourceNames[pageName], record.backendId, { active: !record.active });
+         showToast(`${field}${record.active ? '已停用' : '已启用'}`);
+       } catch (error) { showToast(error.message || `${field}状态更新失败`); }
+     }));
   };
   const toggle = open => {
     form.hidden = !open;
     add.setAttribute('aria-expanded', String(open));
-    if (!open) { form.reset(); editingIndex = null; }
+    if (!open) { form.reset(); editingIndex = null; editingBackendId = null; }
     (open ? fields[0] : add).focus();
   };
   search.addEventListener('input', render);
   add.addEventListener('click', () => toggle(form.hidden));
+  includeInactive.addEventListener('change', async () => {
+    if (!window.companyApi?.getToken()) return render();
+    try {
+      const resource = masterResourceNames[pageName];
+      const rows = await window.companyApi.request(`/api/v1/master-data/${resource}?limit=200&includeInactive=${includeInactive.checked ? '1' : '0'}`);
+      window.companyData.masterData ||= {};
+      window.companyData.masterData[resource] = rows;
+      render();
+    } catch (error) { showToast(error.message || '资料状态加载失败'); }
+  });
+  exportButton.addEventListener('click', async () => {
+    try {
+      const payload = window.companyApi?.getToken()
+        ? await window.companyApi.request(`/api/v1/master-data/${masterResourceNames[pageName]}/export?includeInactive=1`)
+        : { resource: pageName, rows: getRows().map(record => record.values) };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `${masterResourceNames[pageName] || pageName}-${localDay()}.json`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+      showToast(`${pageName}已导出`);
+    } catch (error) { showToast(error.message || `${pageName}导出失败`); }
+  });
+  importInput.addEventListener('change', async () => {
+    const file = importInput.files?.[0];
+    importInput.value = '';
+    if (!file) return;
+    if (!window.companyApi?.getToken()) return showToast('连接后端后才可以导入资料');
+    try {
+      const parsed = JSON.parse(await file.text());
+      const rows = Array.isArray(parsed) ? parsed : parsed.rows;
+      if (!Array.isArray(rows) || !rows.length) return showToast('导入文件中没有有效记录');
+      await window.companyApi.request(`/api/v1/master-data/${masterResourceNames[pageName]}/import`, { method: 'POST', body: { rows } });
+      await window.companyApi.refresh();
+      showToast(`${pageName}已导入 ${rows.length} 条`);
+    } catch (error) { showToast(error.message || `${pageName}导入失败`); }
+  });
   form.querySelector('[type="button"]').addEventListener('click', () => toggle(false));
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const values = fields.map(input => input.value.trim());
     if (!values[0]) return showToast('请填写' + labels[0]);
-    if (getRows().some(record => record.values[0].toLowerCase() === values[0].toLowerCase() && record.index !== editingIndex)) {
+    if (getRows().some(record => record.values[0].toLowerCase() === values[0].toLowerCase() && record.index !== editingIndex && record.backendId !== editingBackendId)) {
       return showToast(field + '已存在');
     }
-    if (window.companyApi?.getToken() && editingIndex === null) {
+    if (window.companyApi?.getToken() && (editingIndex === null || editingBackendId !== null)) {
       const mapping = masterFormKeyMaps[pageName] || {};
       const payload = Object.fromEntries(formFields.map(([, key], index) => [mapping[key] || key, values[index]]));
       const submit = form.querySelector('button[type="submit"]');
       submit.disabled = true;
       try {
-        await window.companyApi.createMasterData(masterResourceNames[pageName], payload);
-        showToast(field + '已保存');
+        if (editingBackendId !== null) await window.companyApi.updateMasterData(masterResourceNames[pageName], editingBackendId, payload);
+        else await window.companyApi.createMasterData(masterResourceNames[pageName], payload);
+        showToast(field + (editingBackendId !== null ? '已更新' : '已保存'));
       } catch (error) { showToast(error.message || field + '保存失败'); }
       finally { submit.disabled = false; }
       return;
@@ -516,11 +586,32 @@ function showProfitAnalysis() {
     subject.innerHTML = '<option value="">全部</option>' + values.map((value) => `<option value="${escapeText(value)}">${escapeText(value)}</option>`).join('');
     contentArea.querySelector('#profitGroupHeading .table-head-label').textContent = dimension.value === 'operator' ? '销售员' : '客户';
   };
-  const render = () => {
+  let renderSequence = 0;
+  const render = async () => {
     const from = startDate.value || '0000-01-01';
     const to = endDate.value || '9999-12-31';
     const key = dimension.value;
     const wanted = subject.value;
+    const sequence = ++renderSequence;
+    if (window.companyApi?.getToken()) {
+      try {
+        const query = new URLSearchParams({ dimension: key, startDate: from, endDate: to });
+        const rows = await window.companyApi.request(`/api/v1/profit-summary?${query}`);
+        if (sequence !== renderSequence) return;
+        const filtered = wanted ? rows.filter((row) => row.name === wanted) : rows;
+        const income = filtered.reduce((sum, row) => sum + Number(row.income || 0), 0);
+        const cost = filtered.reduce((sum, row) => sum + Number(row.cost || 0), 0);
+        summary[0].textContent = formatMoney(income);
+        summary[1].textContent = formatMoney(cost);
+        summary[2].textContent = formatMoney(income - cost);
+        fillRecordTable(filtered.map((row) => [row.name, formatMoney(row.income), formatMoney(row.cost), formatMoney(row.profit)]), '当前筛选范围暂无费用记录');
+        enableColumnTableInteractions(contentArea.querySelector('.profit-table'), { prefKey: 'freight-profit-table-layout', keyAttribute: 'data-profit-column', minWidth: 100 });
+        return;
+      } catch (error) {
+        if (sequence !== renderSequence) return;
+        showToast(error.message || '利润汇总查询失败');
+      }
+    }
     const totals = new Map();
     let income = 0;
     let cost = 0;
@@ -627,6 +718,7 @@ function orderFormMarkup(mode, row = {}) {
 }
 
 function trackingDataFor(row) {
+  if (Array.isArray(row.nodes) && row.nodes.length) return row.nodes.map(node => ({ key: node.key, name: node.name, status: node.status, date: node.completedAt || node.date, description: node.description || `${node.name}节点${node.status}`, completedAt: node.completedAt }));
   const isSigned = row.status === '已签单';
   const confirmed = row.billConfirm === '已确认' || (!row.billConfirm && isSigned);
   const isDanger = row.status === '异常';
@@ -645,7 +737,10 @@ function trackingStatusClass(status) {
 }
 
 function timelineMarkup(row, compact = false) {
-  return trackingDataFor(row).map((node) => `<li class="timeline-item ${trackingStatusClass(node.status)}"><span class="timeline-marker"><i></i></span><div class="timeline-content"><div class="timeline-title"><strong>${node.name}</strong><span class="node-status">${node.status}</span></div><p>${node.description}</p><small>${node.date || '待更新'}${node.date ? ` · ${escapeText(row.operator || '刘莉莉')}` : ''}</small>${compact ? '' : `<button class="timeline-action" data-track-node="${node.key}" data-track-order="${escapeText(row.number)}">${node.status === '进行中' ? '标记完成' : '查看节点'}</button>`}</div></li>`).join('');
+  return trackingDataFor(row).map((node) => {
+    const canComplete = !['已完成', '异常', '已取消'].includes(node.status);
+    return `<li class="timeline-item ${trackingStatusClass(node.status)}"><span class="timeline-marker"><i></i></span><div class="timeline-content"><div class="timeline-title"><strong>${node.name}</strong><span class="node-status">${node.status}</span></div><p>${node.description}</p><small>${node.date || '待更新'}${node.date ? ` · ${escapeText(row.operator || '刘莉莉')}` : ''}</small>${compact ? '' : `<button class="timeline-action" data-track-node="${node.key}" data-track-order="${escapeText(row.number)}" ${canComplete ? '' : 'disabled'}>${canComplete ? '标记完成' : '查看节点'}</button>`}</div></li>`;
+  }).join('');
 }
 
 function detailInputField(label, key, value = '', required = false) {
@@ -837,7 +932,7 @@ function trackingPageMarkup(selectedRow) {
 function trackingDetailMarkup(row) {
   const nodes = trackingDataFor(row);
   const finished = nodes.filter((node) => node.status === '已完成').length;
-  return `<div class="tracking-detail-header"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${escapeText(row.number)}</span><h2>${escapeText(row.customer || '未填写客户')}</h2><p>${escapeText(row.origin || '-')} → ${escapeText(row.destination || '-')} · ${escapeText(row.vessel || '-')} / ${escapeText(row.voyage || '-')}</p></div><div class="tracking-progress"><strong>${Math.round((finished / nodes.length) * 100)}%</strong><span>节点完成度</span></div></div><div class="tracking-status-grid">${nodes.map((node) => `<div class="tracking-status-card ${trackingStatusClass(node.status)}"><span>${node.name}</span><strong>${node.status}</strong><small>${node.date || '待更新'}</small></div>`).join('')}</div><ol class="workflow-timeline tracking-timeline">${timelineMarkup(row, true)}</ol><div class="tracking-note"><span data-icon="alert-circle"></span><div><strong>业务备注</strong><p>${escapeText(row.note || '暂无备注，请在托单详情中补充。')}</p></div></div>`;
+  return `<div class="tracking-detail-header"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${escapeText(row.number)}</span><h2>${escapeText(row.customer || '未填写客户')}</h2><p>${escapeText(row.origin || '-')} → ${escapeText(row.destination || '-')} · ${escapeText(row.vessel || '-')} / ${escapeText(row.voyage || '-')}</p></div><div class="tracking-progress"><strong>${Math.round((finished / nodes.length) * 100)}%</strong><span>节点完成度</span></div></div><div class="tracking-status-grid">${nodes.map((node) => `<div class="tracking-status-card ${trackingStatusClass(node.status)}"><span>${node.name}</span><strong>${node.status}</strong><small>${node.date || '待更新'}</small></div>`).join('')}</div><ol class="workflow-timeline tracking-timeline">${timelineMarkup(row)}</ol><div class="tracking-note"><span data-icon="alert-circle"></span><div><strong>业务备注</strong><p>${escapeText(row.note || '暂无备注，请在托单详情中补充。')}</p></div></div>`;
 }
 
 function initTrackingPage(selectedNumber) {
@@ -850,8 +945,35 @@ function initTrackingPage(selectedNumber) {
     renderIcons(detail);
   };
   document.querySelectorAll('.tracking-order-item').forEach((item) => item.addEventListener('click', () => selectOrder(item.dataset.trackOrder)));
+  detail.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-track-node]');
+    if (!button || button.disabled) return;
+    const node = trackingDataFor(selected).find((item) => item.key === button.dataset.trackNode);
+    if (!node) return;
+    if (!['已完成', '异常', '已取消'].includes(node.status) && window.companyApi?.getToken() && Number.isInteger(Number(selected.id))) {
+      button.disabled = true;
+      try {
+        await window.companyApi.completeNode(Number(selected.id), node.key);
+        showToast(`${node.name}节点已标记完成`);
+      } catch (error) {
+        button.disabled = false;
+        showToast(error.message || '节点更新失败');
+      }
+      return;
+    }
+    if (!['已完成', '异常', '已取消'].includes(node.status)) {
+      const localNode = Array.isArray(selected.nodes) ? selected.nodes.find((item) => item.key === node.key) : null;
+      if (localNode) {
+        localNode.status = '已完成';
+        localNode.completedAt = `${localDay()} 00:00`;
+        localNode.date = localNode.completedAt;
+      }
+      selectOrder(selected.number);
+      showToast(`${node.name}节点已标记完成`);
+    }
+  });
   document.querySelector('[data-action="tracking-detail"]').addEventListener('click', () => showOrderDetail(selected.number, '节点跟踪'));
-  document.querySelector('[data-action="tracking-refresh"]').addEventListener('click', () => { selectOrder(selected.number); showToast('节点状态已刷新'); });
+  document.querySelector('[data-action="tracking-refresh"]').addEventListener('click', async () => { if (window.companyApi?.getToken()) { try { await window.companyApi.refresh(); } catch (error) { showToast(error.message || '节点刷新失败'); return; } } selectOrder(selected.number); showToast('节点状态已刷新'); });
   renderIcons(detail);
 }
 
@@ -1215,9 +1337,17 @@ function initBillingPage(selectedId) {
     });
     table.querySelector('tbody').innerHTML = rows.map((bill) => `<tr class="${selected?.id === bill.id ? 'is-selected' : ''}" data-bill-id="${escapeText(bill.id)}">${layoutColumns.map(([key]) => `<td>${cellMarkup(bill, key)}</td>`).join('')}</tr>`).join('');
   };
-  const generateFromAll = (direction) => {
+  const generateFromAll = async (direction) => {
     const rows = expenseRows.filter((row) => row.direction === direction && !row.billId);
     if (!rows.length) { showToast(`暂无可生成的${direction}费用`); return; }
+    if (window.companyApi?.getToken() && rows.every((row) => Number.isInteger(Number(row.id)))) {
+      try {
+        const created = await window.companyApi.createBill(rows.map((row) => Number(row.id)));
+        showBillingPage(created.billNo);
+        showToast(`${created.type}已生成`);
+      } catch (error) { showToast(error.message || '账单生成失败'); }
+      return;
+    }
     const total = rows.reduce((sum, row) => sum + expenseRowTotal(row), 0);
     const prefix = direction === '收入' ? 'AR' : 'AP';
     const bill = { id: `${prefix}-202612-${String(bills.length + 1).padStart(3, '0')}`, type: direction === '收入' ? '收费账单' : '付费账单', direction, order: rows[0].order, customer: rows[0].customer, amount: total, currency: 'CNY', sourceCount: rows.length, status: '草稿', date: '2026-12-20' };
@@ -1330,7 +1460,7 @@ function reconDetailMarkup(row, kind) {
   if (!row) return '<div class="empty-detail"><span data-icon="check-circle"></span><strong>选择一条记录</strong><p>查看对账、发票或销账详情。</p></div>';
   if (kind === 'invoice') return `<div class="recon-detail-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> 发票记录</span><h2>${row.id}</h2><p>${row.bill} · ${row.customer}</p></div><span class="recon-status ${reconciliationStatusClass(row.status)}">${row.status}</span></div><div class="recon-detail-amount"><span>发票金额</span><strong>${formatMoney(row.amount, row.currency)}</strong><small>${row.type} · ${row.issueDate}</small></div><div class="recon-detail-fields"><div><small>关联托单</small><strong>${row.order}</strong></div><div><small>发票状态</small><strong>${row.confirmation}</strong></div><div><small>账单号</small><strong>${row.bill}</strong></div><div><small>开票类型</small><strong>${row.type}</strong></div></div><div class="recon-detail-actions">${row.status === '待签发' ? `<button class="button button-primary" data-recon-action="issue-invoice" data-recon-id="${row.id}" data-recon-kind="invoice">签发发票</button>` : row.status === '已签发' ? `<button class="button button-primary" data-recon-action="confirm-invoice" data-recon-id="${row.id}" data-recon-kind="invoice">确认发票</button>` : '<span class="recon-action-complete">发票已确认</span>'}</div>`;
   if (kind === 'writeoff') return `<div class="recon-detail-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> 销账记录</span><h2>${row.id}</h2><p>${row.bill} · ${row.customer}</p></div><span class="recon-status recon-status-done">已完成</span></div><div class="recon-detail-amount"><span>销账金额</span><strong>${formatMoney(row.amount, row.currency)}</strong><small>${row.type} · ${row.date}</small></div><div class="recon-detail-fields"><div><small>关联托单</small><strong>${row.order}</strong></div><div><small>操作人</small><strong>${row.operator}</strong></div><div><small>账单号</small><strong>${row.bill}</strong></div><div><small>备注</small><strong>${row.note}</strong></div></div>`;
-  return `<div class="recon-detail-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${row.type}</span><h2>${row.bill}</h2><p>${row.order} · ${row.customer}</p></div><span class="recon-status ${reconciliationStatusClass(row.status)}">${row.status}</span></div><div class="recon-detail-amount"><span>${row.direction === '收款' ? '应收金额' : '应付金额'}</span><strong>${formatMoney(row.amount, row.currency)}</strong><small>到期日 ${row.dueDate}</small></div><div class="recon-detail-fields"><div><small>客户 / 收款方</small><strong>${row.account}</strong></div><div><small>发票状态</small><strong>${row.invoiceStatus}</strong></div><div><small>关联托单</small><strong>${row.order}</strong></div><div><small>来源账单</small><strong>${row.bill}</strong></div></div><div class="recon-detail-actions">${row.status === '未对账' ? `<button class="button button-primary" data-recon-action="reconcile" data-recon-id="${row.id}" data-recon-kind="recon">确认对账</button>` : row.status === '已对账' ? `<button class="button button-primary" data-recon-action="writeoff" data-recon-id="${row.id}" data-recon-kind="recon">${row.direction === '收款' ? '收款销账' : '付款销账'}</button>` : '<span class="recon-action-complete">当前记录已完成销账</span>'}${row.direction === '收款' && row.invoiceStatus === '待签发' ? `<button class="button button-secondary" data-recon-action="create-invoice" data-recon-id="${row.id}" data-recon-kind="recon">生成发票记录</button>` : ''}</div>`;
+  return `<div class="recon-detail-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> ${row.type}</span><h2>${row.bill}</h2><p>${row.order} · ${row.customer}</p></div><span class="recon-status ${reconciliationStatusClass(row.status)}">${row.status}</span></div><div class="recon-detail-amount"><span>${row.direction === '收款' ? '应收金额' : '应付金额'}</span><strong>${formatMoney(row.amount, row.currency)}</strong><small>到期日 ${row.dueDate}</small></div><div class="recon-detail-fields"><div><small>客户 / 收款方</small><strong>${row.account}</strong></div><div><small>发票状态</small><strong>${row.invoiceStatus}</strong></div><div><small>关联托单</small><strong>${row.order}</strong></div><div><small>来源账单</small><strong>${row.bill}</strong></div></div><div class="recon-detail-actions">${row.status === '未对账' ? `<button class="button button-primary" data-recon-action="reconcile" data-recon-id="${row.id}" data-recon-kind="recon">确认对账</button>` : row.status === '已对账' ? `<button class="button button-primary" data-recon-action="writeoff" data-recon-id="${row.id}" data-recon-kind="recon">${row.direction === '收款' ? '收款销账' : '付款销账'}</button>` : '<span class="recon-action-complete">当前记录已完成销账</span>'}</div>`;
 }
 
 function initReconciliationPage() {
@@ -1374,6 +1504,13 @@ function initReconciliationPage() {
   };
   const setTab = (tab) => { activeTab = tab; document.querySelectorAll('[data-recon-tab]').forEach((item) => item.classList.toggle('is-active', item.dataset.reconTab === tab)); const rows = tabRows(); selectedKind = tab === '发票管理' ? 'invoice' : tab === '销账记录' ? 'writeoff' : 'recon'; selected = rows[0]; renderTable(); renderDetail(); };
   const handleAction = (action, id, kind) => {
+    if (window.companyApi?.getToken()) {
+      const backendId = Number((kind === 'invoice' ? invoiceRows : reconciliationRows).find(item => item.id === id)?.backendId || id);
+      if (kind === 'recon' && action === 'reconcile') return window.companyApi.request(`/api/v1/reconciliations/${backendId}/confirm`, { method: 'POST', body: {} }).then(() => window.companyApi.refresh()).then(() => showToast('账单已完成对账')).catch(error => showToast(error.message || '对账失败'));
+      if (kind === 'recon' && action === 'writeoff') return window.companyApi.request(`/api/v1/reconciliations/${backendId}/writeoff`, { method: 'POST', body: {} }).then(() => window.companyApi.refresh()).then(() => showToast('账单已完成销账')).catch(error => showToast(error.message || '销账失败'));
+      if (kind === 'invoice' && action === 'issue-invoice') return window.companyApi.request(`/api/v1/invoices/${backendId}/issue`, { method: 'POST', body: {} }).then(() => window.companyApi.refresh()).then(() => showToast('发票已签发')).catch(error => showToast(error.message || '发票签发失败'));
+      if (kind === 'invoice' && action === 'confirm-invoice') return window.companyApi.request(`/api/v1/invoices/${backendId}/confirm`, { method: 'POST', body: {} }).then(() => window.companyApi.refresh()).then(() => showToast('发票已确认')).catch(error => showToast(error.message || '发票确认失败'));
+    }
     if (kind === 'recon') {
       const row = reconciliationRows.find((item) => item.id === id);
       if (action === 'reconcile') { row.status = '已对账'; showToast('账单已完成对账'); }
@@ -1796,7 +1933,11 @@ window.addEventListener('backend-data-loaded', (event) => {
   if (Array.isArray(data.bills)) {
     bills.splice(0, bills.length, ...data.bills);
   }
-  window.companyData = { orderRows, expenseRows, bills, masterData: data.masterData || {}, user: data.user };
+  if (Array.isArray(data.inquiries)) inquiryRows.splice(0, inquiryRows.length, ...data.inquiries);
+  if (Array.isArray(data.reconciliations)) reconciliationRows.splice(0, reconciliationRows.length, ...data.reconciliations);
+  if (Array.isArray(data.invoices)) invoiceRows.splice(0, invoiceRows.length, ...data.invoices);
+  if (Array.isArray(data.writeoffs)) writeoffRows.splice(0, writeoffRows.length, ...data.writeoffs);
+  window.companyData = { orderRows, expenseRows, bills, inquiryRows, reconciliationRows, invoiceRows, writeoffRows, masterData: data.masterData || {}, user: data.user };
   const displayName = data.user?.displayName || data.user?.username;
   if (displayName) {
     document.querySelectorAll('.sidebar-user strong, .top-user span:not([data-icon])').forEach(node => { node.textContent = displayName; });

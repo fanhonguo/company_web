@@ -64,7 +64,7 @@ function showInquiryEditor(record, openQuote = false) {
   const title = record ? '编辑询价' : '新增询价';
   const state = structuredClone(row.quotation || { language:'zh', format:'standard', drafts:{} });
   contentArea.innerHTML = listHeading(title,'INQUIRY',record ? row.id : '保存时自动生成询价编号。',
-    '<button class="button button-secondary" data-return-inquiries>返回列表</button>') +
+    `${record && !row.order ? '<button class="button button-primary" data-convert-inquiry>转为订单</button>' : ''}<button class="button button-secondary" data-return-inquiries>返回列表</button>`) +
     `<form class="panel inquiry-editor">
       <div class="inquiry-tabs">
         <button type="button" data-view="rates">询价信息</button>
@@ -106,6 +106,7 @@ function showInquiryEditor(record, openQuote = false) {
     fields.lines = [...lines.rows].map(tr => {
       const line = read(tr);
       line.qty = Number(line.qty);
+      line.sources = fields.sources;
       return line;
     });
     return fields;
@@ -151,7 +152,15 @@ function showInquiryEditor(record, openQuote = false) {
     }
   };
   contentArea.querySelector('[data-return-inquiries]').onclick = form.querySelector('[data-cancel]').onclick = () => showInquiries();
-  form.onsubmit = event => {
+  contentArea.querySelector('[data-convert-inquiry]')?.addEventListener('click', async () => {
+    if (!window.companyApi?.getToken() || !row.backendId) return showToast('请先连接后端后再转换订单');
+    try {
+      const converted = await window.companyApi.convertInquiry(row.backendId, {});
+      showPage('订单管理');
+      showToast(`已生成订单 ${converted.orderNo}`);
+    } catch (error) { showToast(error.message || '询价转订单失败'); }
+  });
+  form.onsubmit = async event => {
     event.preventDefault();
     const fields = readInquiry();
     if (!fields.customer) {
@@ -160,6 +169,14 @@ function showInquiryEditor(record, openQuote = false) {
       return showToast('请填写客户名称');
     }
     fields.quotation = state;
+    if (window.companyApi?.getToken()) {
+      const payload = { inquiryNo: record ? row.id : undefined, date: fields.date, status: fields.status, customer: fields.customer, origin: fields.origin, destination: fields.destination, route: fields.route, orderId: fields.order ? orderRows.find(item => item.number === fields.order)?.id : null, note: fields.note, lines: fields.lines };
+      try {
+        await window.companyApi.saveInquiry(payload, record?.backendId || null);
+        showToast('询价已保存');
+      } catch (error) { showToast(error.message || '询价保存失败'); }
+      return;
+    }
     if (record) Object.assign(record,fields);
     else inquiryRows.unshift(fields);
     inquiryRows.sort((a,b) => b.date.localeCompare(a.date));
