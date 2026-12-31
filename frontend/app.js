@@ -322,6 +322,36 @@ const masterDataDefinitions = {
 };
 const directorySources = masterDataDefinitions;
 const sessionRecords = new Map();
+const masterResourceNames = {
+  客户管理: 'customers', 公司性质: 'company-natures', 港口管理: 'ports', 船公司管理: 'carriers',
+  箱型管理: 'container-types', 包装类型管理: 'package-types', 船名管理: 'vessels', 费用项目管理: 'fee-items'
+};
+const masterValueMappers = {
+  客户管理: row => [row.shortName, row.fullName, row.alias, row.nature, row.markup, row.note, row.monthlySettlement, row.hContractExpiry, row.jContractExpiry, row.pinyinCode],
+  公司性质: row => [row.name, row.note, row.usageCount],
+  港口管理: row => [row.nameEn, row.code, row.nameCn, row.country, row.route, row.note],
+  船公司管理: row => [row.code, row.englishName, row.chineseName, row.billPrefix, row.equipmentValidity, row.releaseFee, row.canSendManifest, row.canSendVgm, row.socHolderCode, row.telexOriginal, row.consolidationRule, row.overdueFeeTo, row.trackingUrl, row.note],
+  箱型管理: row => [row.name, row.carrierCode, row.carrierName, row.size, row.note],
+  包装类型管理: row => [row.name],
+  船名管理: row => [row.nameEn, row.vesselNo, row.nameCn],
+  费用项目管理: row => [row.name, row.code, row.direction, row.currency, row.note]
+};
+const masterFormKeyMaps = {
+  客户管理: { abbr: 'shortName', fullName: 'fullName', alias: 'alias', nature: 'nature', markup: 'markup', note: 'note', monthlySettlement: 'monthlySettlement', hContractExpiry: 'hContractExpiry', jContractExpiry: 'jContractExpiry', pinyin: 'pinyinCode' },
+  公司性质: { nature: 'name', note: 'note' },
+  港口管理: { en: 'nameEn', code: 'code', cn: 'nameCn', country: 'country', route: 'route', note: 'note' },
+  船公司管理: { carrier: 'code', englishName: 'englishName', chineseName: 'chineseName', billPrefix: 'billPrefix', equipmentValidity: 'equipmentValidity', releaseFee: 'releaseFee', manifest: 'canSendManifest', vgm: 'canSendVgm', socHolder: 'socHolderCode', telexOriginal: 'telexOriginal', consolidationRule: 'consolidationRule', overdueFeeTo: 'overdueFeeTo', trackingUrl: 'trackingUrl', note: 'note' },
+  箱型管理: { name: 'name', carrierCode: 'carrierCode', carrier: 'carrierName', size: 'size', note: 'note' },
+  包装类型管理: { type: 'name' },
+  船名管理: { englishName: 'nameEn', shipNo: 'vesselNo', chineseName: 'nameCn' },
+  费用项目管理: { name: 'name', code: 'code', direction: 'direction', currency: 'currency', note: 'note' }
+};
+function backendMasterValues(pageName) {
+  const resource = masterResourceNames[pageName];
+  const source = window.companyData?.masterData;
+  if (!resource || !source || !Object.hasOwn(source, resource)) return null;
+  return (source[resource] || []).map(masterValueMappers[pageName]);
+}
 
 function listHeading(title, caption, subtitle, actions = '') {
   return `<section class="page-heading order-page-heading">
@@ -362,7 +392,7 @@ function showRecordList(pageName) {
   let editingIndex = null;
   const getRows = () => [
     ...added.map((values, index) => ({ values, index, session: true })),
-    ...definition.rows().map(values => ({ values, index: -1, session: false }))
+    ...(backendMasterValues(pageName) || definition.rows()).map(values => ({ values, index: -1, session: false }))
   ];
   const actionMarkup = (index, session) => `<div class="row-actions"><button type="button" class="row-action" data-record-edit="${index}" ${session ? '' : 'title="演示资料"'}>编辑</button><button type="button" class="row-action record-delete-action" data-record-delete="${index}" ${session ? '' : 'title="演示资料"'}>删除</button></div>`;
 
@@ -419,12 +449,24 @@ function showRecordList(pageName) {
   search.addEventListener('input', render);
   add.addEventListener('click', () => toggle(form.hidden));
   form.querySelector('[type="button"]').addEventListener('click', () => toggle(false));
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
     const values = fields.map(input => input.value.trim());
     if (!values[0]) return showToast('请填写' + labels[0]);
     if (getRows().some(record => record.values[0].toLowerCase() === values[0].toLowerCase() && record.index !== editingIndex)) {
       return showToast(field + '已存在');
+    }
+    if (window.companyApi?.getToken() && editingIndex === null) {
+      const mapping = masterFormKeyMaps[pageName] || {};
+      const payload = Object.fromEntries(formFields.map(([, key], index) => [mapping[key] || key, values[index]]));
+      const submit = form.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        await window.companyApi.createMasterData(masterResourceNames[pageName], payload);
+        showToast(field + '已保存');
+      } catch (error) { showToast(error.message || field + '保存失败'); }
+      finally { submit.disabled = false; }
+      return;
     }
     if (editingIndex === null) added.unshift(values);
     else added[editingIndex] = values;
@@ -1043,21 +1085,41 @@ function initExpensePage() {
     document.querySelectorAll('[data-expense-action="close-editor"]').forEach((button) => button.addEventListener('click', closeEditor));
     const form = document.querySelector('#expenseForm');
     form.querySelector('[data-field="expenseOrder"]').addEventListener('change', (event) => { const customer = orderRows.find((row) => row.number === event.target.value)?.customer || ''; form.querySelector('[data-field="expenseCustomer"]').value = customer; });
-    form.addEventListener('submit', (event) => {
+    form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const values = Object.fromEntries([...form.querySelectorAll('[data-field]')].map((field) => [field.dataset.field, field.value.trim()]));
       if (!values.expenseName || !values.expenseAmount || Number(values.expenseAmount) <= 0) { showToast('请填写费用名称和有效金额'); return; }
       const id = form.dataset.expenseId || `EXP-${String(expenseRows.length + 1).padStart(3, '0')}`;
       const existing = expenseRows.find((row) => row.id === id);
+      if (window.companyApi?.getToken()) {
+        const order = orderRows.find((row) => row.number === values.expenseOrder);
+        const payload = { orderId: order?.id, customerName: values.expenseCustomer, name: values.expenseName, code: existing?.expenseCode || values.expenseName, direction: values.expenseDirection, amount: Number(values.expenseAmount), currency: values.expenseCurrency, exchangeRate: Number(values.expenseRate || 1), quantity: Number(values.expenseQty || 1), settlement: values.expenseSettlement, billable: values.expenseBillable, note: values.expenseNote };
+        const submit = form.querySelector('button[type="submit"]');
+        submit.disabled = true;
+        try {
+          await window.companyApi.saveExpense(payload, existing && Number.isInteger(Number(existing.id)) ? Number(existing.id) : null);
+          showToast(existing ? '费用已更新' : '费用已保存');
+        } catch (error) { showToast(error.message || '费用保存失败'); }
+        finally { submit.disabled = false; }
+        return;
+      }
       const record = { id, rowNo: existing?.rowNo ?? ((expenseRows.length + 1) * 10), reconciliationNo: existing?.reconciliationNo || '', writeoffNo: existing?.writeoffNo || '', voucherNo: existing?.voucherNo || '', invoiceNo: existing?.invoiceNo || '', invoiceDate: existing?.invoiceDate || '', order: values.expenseOrder, customer: values.expenseCustomer, name: values.expenseName, expenseCode: existing?.expenseCode || values.expenseName, direction: values.expenseDirection, amount: Number(values.expenseAmount), currency: values.expenseCurrency, rate: Number(values.expenseRate || 1), qty: Number(values.expenseQty || 1), unit: existing?.unit || 'BILL', contact: values.expenseContact, settlement: values.expenseSettlement, billable: values.expenseBillable, note: values.expenseNote, description: values.expenseNote, unsettledAmount: existing?.unsettledAmount ?? (Number(values.expenseAmount) * Number(values.expenseQty || 1)) };
       if (existing) Object.assign(existing, record); else expenseRows.unshift(record);
       closeEditor(); renderTable(); updateSummary(); showToast(existing ? '费用已更新' : '费用已保存');
     });
   };
-  const createBill = (direction) => {
+  const createBill = async (direction) => {
     const selectedIds = [...document.querySelectorAll('.expense-select:checked')].map((checkbox) => checkbox.dataset.expenseId);
     const selectedRows = expenseRows.filter((row) => selectedIds.includes(row.id) && row.direction === direction);
     if (!selectedRows.length) { showToast(`请先选择一条${direction}费用`); return; }
+    if (window.companyApi?.getToken() && selectedRows.every(row => Number.isInteger(Number(row.id)))) {
+      try {
+        const created = await window.companyApi.createBill(selectedRows.map(row => Number(row.id)));
+        showBillingPage(created.billNo);
+        showToast(`${created.type}已生成`);
+      } catch (error) { showToast(error.message || '账单生成失败'); }
+      return;
+    }
     const total = selectedRows.reduce((sum, row) => sum + expenseRowTotal(row), 0);
     const prefix = direction === '收入' ? 'AR' : 'AP';
     const bill = { id: `${prefix}-202612-${String(bills.length + 1).padStart(3, '0')}`, type: direction === '收入' ? '收费账单' : '付费账单', direction, order: selectedRows[0].order, customer: selectedRows[0].customer, amount: total, currency: 'CNY', sourceCount: selectedRows.length, status: '草稿', date: '2026-12-20' };
@@ -1435,12 +1497,25 @@ function initOrderDetail(row, returnPage) {
     orderField.value = row.number;
     orderField.disabled = true;
     form.querySelector('[data-field="expenseCustomer"]').value = row.customer || '';
-    form.addEventListener('submit', (event) => {
+    form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const values = Object.fromEntries([...form.querySelectorAll('[data-field]')].map((field) => [field.dataset.field, field.value.trim()]));
       if (!values.expenseName || !values.expenseAmount || Number(values.expenseAmount) <= 0) return showToast('请填写费用名称和有效金额');
       const id = form.dataset.expenseId || `EXP-${String(expenseRows.length + 1).padStart(3, '0')}`;
       const existing = expenseRows.find((item) => item.id === id);
+      if (window.companyApi?.getToken() && (!existing || Number.isInteger(Number(existing.id)))) {
+        const payload = { orderId: row.id, customerName: row.customer, name: values.expenseName, code: existing?.expenseCode || values.expenseName, direction: values.expenseDirection, amount: Number(values.expenseAmount), currency: values.expenseCurrency, exchangeRate: Number(values.expenseRate || 1), quantity: Number(values.expenseQty || 1), settlement: values.expenseSettlement, billable: values.expenseBillable, note: values.expenseNote };
+        const submit = form.querySelector('button[type="submit"]');
+        submit.disabled = true;
+        try {
+          await window.companyApi.saveExpense(payload, existing ? Number(existing.id) : null);
+          showOrderDetail(row.number, returnPage);
+          contentArea.querySelector('[data-detail-tab="fee"]')?.click();
+          showToast(existing ? '费用已更新' : '费用已保存');
+        } catch (error) { showToast(error.message || '费用保存失败'); }
+        finally { submit.disabled = false; }
+        return;
+      }
       const record = { id, rowNo: existing?.rowNo ?? ((expenseRows.length + 1) * 10), reconciliationNo: existing?.reconciliationNo || '', writeoffNo: existing?.writeoffNo || '', voucherNo: existing?.voucherNo || '', invoiceNo: existing?.invoiceNo || '', invoiceDate: existing?.invoiceDate || '', order: row.number, customer: row.customer, name: values.expenseName, expenseCode: existing?.expenseCode || values.expenseName, direction: values.expenseDirection, amount: Number(values.expenseAmount), currency: values.expenseCurrency, rate: Number(values.expenseRate || 1), qty: Number(values.expenseQty || 1), unit: existing?.unit || 'BILL', contact: values.expenseContact, settlement: values.expenseSettlement, billable: values.expenseBillable, note: values.expenseNote, description: values.expenseNote, unsettledAmount: existing?.unsettledAmount ?? (Number(values.expenseAmount) * Number(values.expenseQty || 1)) };
       if (existing) Object.assign(existing, record); else expenseRows.unshift(record);
       showOrderDetail(row.number, returnPage);
@@ -1469,6 +1544,14 @@ function initOrderDetail(row, returnPage) {
         return;
       }
       const rate = Number(values.rate || 1);
+      if (window.companyApi?.getToken() && Number.isInteger(Number(row.id))) {
+        const saveButton = inlineRow.querySelector('[data-inline-save]');
+        saveButton.disabled = true;
+        window.companyApi.saveExpense({ orderId: row.id, customerName: values.customer || row.customer || '', name: values.expenseName, code: values.expenseName, direction, amount, currency: values.currency || 'CNY', exchangeRate: Number.isFinite(rate) && rate > 0 ? rate : 1, quantity: qty, settlement: values.settlement || '', billable: values.billable || '是', note: values.description || '' })
+          .then(() => { showOrderDetail(row.number, returnPage); contentArea.querySelector('[data-detail-tab="fee"]')?.click(); showToast(`${direction === '收入' ? '收费' : '付费'}费用已添加`); })
+          .catch(error => { saveButton.disabled = false; showToast(error.message || '费用保存失败'); });
+        return;
+      }
       const nextRowNo = Math.max(0, ...expenseRows.map((item) => Number(item.rowNo) || 0)) + 10;
       expenseRows.push({
         id: `EXP-${String(expenseRows.length + 1).padStart(3, '0')}`,
@@ -1498,11 +1581,20 @@ function initOrderDetail(row, returnPage) {
       contentArea.querySelectorAll(`[data-detail-expense-table="${selectAll.dataset.detailExpenseSelectAll}"] .detail-expense-select`).forEach((checkbox) => { checkbox.checked = selectAll.checked; });
     });
   });
-  contentArea.querySelectorAll('[data-detail-generate-bill]').forEach((button) => button.addEventListener('click', () => {
+  contentArea.querySelectorAll('[data-detail-generate-bill]').forEach((button) => button.addEventListener('click', async () => {
     const direction = button.dataset.detailGenerateBill === '收入' ? '收入' : '支出';
     const selectedIds = [...contentArea.querySelectorAll('.detail-expense-select:checked')].map((checkbox) => checkbox.dataset.detailExpenseSelect);
     const selectedRows = expenseRows.filter((expense) => selectedIds.includes(expense.id) && expense.direction === direction && expense.order === row.number);
     if (!selectedRows.length) return showToast(`请先选择一条${direction === '收入' ? '收费' : '付费'}费用`);
+    if (window.companyApi?.getToken() && selectedRows.every(expense => Number.isInteger(Number(expense.id)))) {
+      try {
+        const created = await window.companyApi.createBill(selectedRows.map(expense => Number(expense.id)));
+        showOrderDetail(row.number, returnPage);
+        contentArea.querySelector('[data-detail-tab="fee"]')?.click();
+        showToast(`${created.type}已生成`);
+      } catch (error) { showToast(error.message || '账单生成失败'); }
+      return;
+    }
     const total = selectedRows.reduce((sum, expense) => sum + expenseRowTotal(expense), 0);
     const prefix = direction === '收入' ? 'AR' : 'AP';
     const bill = { id: `${prefix}-202612-${String(bills.length + 1).padStart(3, '0')}`, type: direction === '收入' ? '收费账单' : '付费账单', direction, order: row.number, customer: row.customer, amount: total, currency: 'CNY', sourceCount: selectedRows.length, status: '草稿', date: localDay() };
@@ -1512,7 +1604,7 @@ function initOrderDetail(row, returnPage) {
     contentArea.querySelector('[data-detail-tab="fee"]').click();
     showToast(`${bill.type}已生成`);
   }));
-  contentArea.querySelector('[data-action="save-detail"]').onclick = () => {
+  contentArea.querySelector('[data-action="save-detail"]').onclick = async () => {
     const values = readDetail();
     if (!values.customer) {
       selectTab('booking');
@@ -1521,6 +1613,19 @@ function initOrderDetail(row, returnPage) {
     }
     const key = tabs.find(tab => tab.classList.contains('is-active')).dataset.detailTab;
     if (values.billConfirm !== row.billConfirm) values.confirmedDate = values.billConfirm === '已确认' ? localDay() : '';
+    if (window.companyApi?.getToken() && Number.isInteger(Number(row.id))) {
+      const button = contentArea.querySelector('[data-action="save-detail"]');
+      const payload = { customerName: values.customer, status: values.status, orderType: values.orderType, contractNo: values.contract, bookingAgent: values.booking, origin: values.origin, transitPort: values.transitPort, destination: values.destination, dischargePort: values.dischargePort || values.destination, boxes: values.boxes, vessel: values.vessel, voyage: values.voyage, billNo: values.bill || values.mbl, carrier: values.carrier, etd: values.etd, eta: values.eta, operator: values.operator, note: values.note || values.bookingNote };
+      button.disabled = true;
+      try {
+        await window.companyApi.saveOrder(payload, Number(row.id));
+        showOrderDetail(row.number, returnPage);
+        contentArea.querySelector(`[data-detail-tab="${key}"]`)?.click();
+        showToast('订单详情已保存');
+      } catch (error) { showToast(error.message || '订单详情保存失败'); }
+      finally { button.disabled = false; }
+      return;
+    }
     Object.assign(row, values);
     showOrderDetail(row.number,returnPage);
     contentArea.querySelector(`[data-detail-tab="${key}"]`).click();
@@ -1546,7 +1651,7 @@ function initOrderForm(mode, row, returnPage = '订单管理') {
     document.querySelector(`[data-form-panel="${tab.dataset.formTab}"]`).classList.add('is-active');
   }));
   document.querySelectorAll('[data-action="back-orders"]').forEach((button) => button.addEventListener('click', () => showPage(returnPage)));
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const values = Object.fromEntries([...form.querySelectorAll('[data-field]')].map((field) => [field.dataset.field, field.value.trim()]));
     const requiredFields = [['number', '订单编号'], ['customer', '客户'], ['origin', '起运港'], ['destination', '目的港'], ['vessel', '船名'], ['voyage', '航次'], ['etd', 'ETD'], ['eta', 'ETA']];
@@ -1563,6 +1668,40 @@ function initOrderForm(mode, row, returnPage = '订单管理') {
       return;
     }
     const record = { ...row, ...values, status: values.status || '待确认' };
+    const backendPayload = {
+      orderNo: values.number,
+      customerName: values.customer,
+      status: values.status || '待确认',
+      orderType: values.orderType,
+      contractNo: values.contract,
+      bookingAgent: values.booking,
+      origin: values.origin,
+      transitPort: values.transitPort,
+      destination: values.destination,
+      dischargePort: values.dischargePort || values.destination,
+      boxes: `${values.boxes || 1}X${values.containerType || ''}`.replace(/X$/, ''),
+      vessel: values.vessel,
+      voyage: values.voyage,
+      billNo: values.bill,
+      carrier: values.carrier,
+      etd: values.etd,
+      eta: values.eta,
+      operator: values.operator,
+      note: values.note || values.bookingNote,
+      containers: [{ containerNo: values.containerNo, sealNo: values.sealNo, type: values.containerType, quantity: Number(values.boxes || 1), pieces: values.pieces, packageType: values.packageType, weight: Number(values.weight || 0), volume: Number(values.volume || 0), note: values.containerRemark }]
+    };
+    if (window.companyApi?.getToken()) {
+      const submit = form.querySelector('[data-action="save-order"]');
+      submit.disabled = true;
+      try {
+        await window.companyApi.saveOrder(backendPayload, mode === 'edit' ? row.id : null);
+        showPage(returnPage);
+        showToast(mode === 'copy' ? '订单已复制' : mode === 'edit' ? '订单已保存' : '订单已创建');
+      } catch (error) {
+        showToast(error.message || '订单保存失败');
+      } finally { submit.disabled = false; }
+      return;
+    }
     if (mode === 'edit') {
       Object.assign(row, record);
       showPage(returnPage);
@@ -1617,6 +1756,7 @@ function wireDashboardInteractions() {
 }
 
 function showPage(pageName) {
+  window.__currentPageName = pageName;
   if (pageName === '询价管理') return showInquiries();
   if (pageName === '节点跟踪') return showTrackingPage();
   if (pageName === '费用管理') return showExpensePage();
@@ -1643,6 +1783,29 @@ function showPage(pageName) {
   }
   renderIcons(contentArea);
 }
+
+window.companyData = { orderRows, expenseRows, bills };
+window.addEventListener('backend-data-loaded', (event) => {
+  const data = event.detail || {};
+  if (Array.isArray(data.orders)) {
+    orderRows.splice(0, orderRows.length, ...data.orders);
+  }
+  if (Array.isArray(data.expenses)) {
+    expenseRows.splice(0, expenseRows.length, ...data.expenses);
+  }
+  if (Array.isArray(data.bills)) {
+    bills.splice(0, bills.length, ...data.bills);
+  }
+  window.companyData = { orderRows, expenseRows, bills, masterData: data.masterData || {}, user: data.user };
+  const displayName = data.user?.displayName || data.user?.username;
+  if (displayName) {
+    document.querySelectorAll('.sidebar-user strong, .top-user span:not([data-icon])').forEach(node => { node.textContent = displayName; });
+    const heading = document.querySelector('#pageTitle');
+    if (window.__currentPageName === '工作台' && heading) heading.textContent = `早上好，${displayName}`;
+  }
+  showPage(window.__currentPageName || '工作台');
+  showToast('已连接本机后端，页面数据已同步');
+});
 
 navPages.forEach((item) => {
   item.addEventListener('click', () => {
