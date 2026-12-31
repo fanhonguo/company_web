@@ -380,6 +380,56 @@ function dashboardSummary() {
   });
   return { cards, counts, days };
 }
+
+function syncDashboardMetrics() {
+  const overview = contentArea.querySelector('.stats-grid[aria-label="系统概览"]');
+  if (!overview) return;
+  const cards = overview.querySelectorAll('.stat-card');
+  const income = expenseRows.filter(row => row.direction === '收入').reduce((sum, row) => sum + Number(row.baseAmount ?? Number(row.amount || 0) * Number(row.rate || 1) * Number(row.qty || 1)), 0);
+  const cost = expenseRows.filter(row => row.direction === '支出').reduce((sum, row) => sum + Number(row.baseAmount ?? Number(row.amount || 0) * Number(row.rate || 1) * Number(row.qty || 1)), 0);
+  const profit = income - cost;
+  const pendingBills = reconciliationRows.filter(row => !['已对账', '已销账'].includes(row.status)).length;
+  const pendingWriteoffs = reconciliationRows.filter(row => row.status !== '已销账').length;
+  const missingExpenses = orderRows.filter(row => !expenseRows.some(expense => expense.order === row.number)).length;
+  const values = [
+    orderRows.filter(row => !['已签单', '异常'].includes(row.status)).length,
+    orderRows.filter(row => row.billConfirm !== '已确认').length,
+    missingExpenses,
+    pendingBills,
+    pendingWriteoffs,
+    `¥ ${Math.round(profit).toLocaleString('zh-CN')}`
+  ];
+  cards.forEach((card, index) => {
+    const value = card.querySelector('.stat-value');
+    if (value) value.textContent = values[index];
+  });
+  const summaryValues = [income, cost, profit];
+  contentArea.querySelectorAll('.finance-summary-item strong').forEach((node, index) => {
+    node.textContent = `¥ ${Math.round(summaryValues[index] || 0).toLocaleString('zh-CN')}`;
+  });
+  const ratio = income > 0 ? `${Math.round((profit / income) * 1000) / 10}%` : '—';
+  const margin = contentArea.querySelector('.finance-summary-item:nth-child(3) small b');
+  if (margin) margin.textContent = ratio;
+  const chart = contentArea.querySelectorAll('.finance-mini-chart span');
+  const peak = Math.max(income, cost, Math.abs(profit), 1);
+  chart.forEach((bar, index) => {
+    const sample = [income, cost, Math.abs(profit), income, cost, Math.abs(profit), income, cost][index] || 0;
+    bar.style.height = `${Math.max(4, Math.round(sample / peak * 90))}%`;
+  });
+  const taskList = contentArea.querySelector('.task-list');
+  if (taskList) {
+    const tasks = [];
+    const pendingOrder = orderRows.find(row => row.status !== '已签单');
+    if (pendingOrder) tasks.push(['业务总表', '跟进订单节点', `${pendingOrder.number} · ${pendingOrder.customer || '未填写'}`, '待处理']);
+    const pendingExpense = expenseRows.find(row => !row.billId);
+    if (pendingExpense) tasks.push(['订单管理', '查看订单费用', `${pendingExpense.order || '未关联订单'} · ${pendingExpense.customer || '未填写'}`, '待录入']);
+    const pendingRecon = reconciliationRows.find(row => !['已对账', '已销账'].includes(row.status));
+    if (pendingRecon) tasks.push(['对帐销帐', '处理账单对账', `${pendingRecon.bill} · ${pendingRecon.customer || '未填写'}`, '待处理']);
+    taskList.innerHTML = tasks.length ? tasks.slice(0, 3).map(([page, title, detail, time]) => `<button class="task-row" data-dashboard-link="${page}"><span class="task-status task-status-orange"></span><span class="task-content"><strong>${escapeText(title)}</strong><small>${escapeText(detail)}</small></span><span class="task-time">${escapeText(time)}</span><span data-icon="chevron-right"></span></button>`).join('') : '<div class="task-empty">暂无待办事项</div>';
+    renderIcons(taskList);
+  }
+}
+
 function mountDashboard() {
   const { cards, counts, days } = dashboardSummary();
   const date = new Date();
@@ -434,6 +484,7 @@ function mountDashboard() {
     card.querySelector('.stat-value').textContent = count;
     card.querySelector('.stat-foot').textContent = link === '订单管理' ? '尚未完成的业务' : '等待提单确认';
   }
+  syncDashboardMetrics();
   contentArea.querySelector('#dashboardNewOrder').onclick = () => { setActivePage('订单管理'); showOrderForm('new'); };
   contentArea.querySelector('#dashboardNewInquiry').onclick = () => showInquiryEditor();
   contentArea.querySelectorAll('[data-overview-export]').forEach(btn => btn.onclick = () => {

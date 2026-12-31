@@ -372,7 +372,7 @@ function ensureMasterDataColumns(db) {
   }
 }
 
-function createDatabase(filename, { seed = true } = {}) {
+function createDatabase(filename, { seed = true, includeDemoData = true } = {}) {
   if (filename !== ':memory:') fs.mkdirSync(path.dirname(filename), { recursive: true });
   const db = new DatabaseSync(filename);
   db.exec('PRAGMA journal_mode = WAL;');
@@ -380,7 +380,7 @@ function createDatabase(filename, { seed = true } = {}) {
   ensureMasterDataColumns(db);
   const version = db.prepare('SELECT MAX(version) AS version FROM schema_versions').get()?.version || 0;
   if (!version) db.prepare('INSERT INTO schema_versions(version, applied_at) VALUES (?, ?)').run(1, now());
-  if (seed) seedDatabase(db);
+  if (seed) seedDatabase(db, { includeDemoData });
   return db;
 }
 
@@ -391,7 +391,7 @@ function insertIfMissing(db, sql, selectSql, selectParams, values) {
   return Number(result.lastInsertRowid);
 }
 
-function seedDatabase(db) {
+function seedDatabase(db, { includeDemoData = true } = {}) {
   const created = now();
   const workspaceId = insertIfMissing(db,
     'INSERT INTO workspaces(code, name, created_at) VALUES (?, ?, ?)',
@@ -399,7 +399,9 @@ function seedDatabase(db) {
   insertIfMissing(db,
     'INSERT INTO users(workspace_id, username, display_name, role, credential_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     'SELECT id FROM users WHERE workspace_id = ? AND username = ?', [workspaceId, 'demo'],
-    [workspaceId, 'demo', '刘莉莉', 'admin', hashPassword('demo123'), created]);
+    [workspaceId, 'demo', '系统管理员', 'admin', hashPassword('demo123'), created]);
+
+  if (!includeDemoData) return;
 
   const customerSeeds = [
     ['上海瀚源', '上海瀚源供应链有限公司', '瀚源', '贸易公司', '3%', '长期合作客户', '是', '2027-06-30', '2027-12-31', 'SHHY'],

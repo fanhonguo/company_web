@@ -5,7 +5,7 @@ const config = require('./config');
 const { createDatabase } = require('./db');
 const { createApp } = require('./app');
 
-const db = createDatabase(config.databaseFile);
+const db = createDatabase(config.databaseFile, { includeDemoData: config.seedDemoData });
 const app = createApp({ db, workspaceCode: config.workspaceCode, tokenTtlMs: config.tokenTtlMs });
 const frontendRoot = path.resolve(__dirname, '..', '..', 'frontend');
 const mimeTypes = {

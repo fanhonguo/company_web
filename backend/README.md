@@ -29,16 +29,18 @@ npm --prefix backend run backup
 
 可通过 `DATABASE_FILE` 和 `BACKUP_DIR` 环境变量指定源数据库和备份目录。
 
-## 演示登录
+## 初始登录
 
 ```json
 {
   "username": "demo",
-  "登录口令": "demo123"
+  "密码": "demo123"
 }
 ```
 
 数据库默认写入 `backend/data/freight.db`。运行时数据库被 `.gitignore` 排除，不会提交到仓库。
+
+首次启动会创建工作空间和管理员账户，业务订单、费用、账单和基础资料保持为空。需要演示数据时，可在启动前设置 `SEED_DEMO_DATA=1`。
 
 ## 内网访问建议
 

@@ -316,6 +316,22 @@ async function initSettingsPage() {
   });
 }
 
+function guidePageMarkup() {
+  return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> USER GUIDE</div><h1 id="pageTitle">操作指引</h1><p id="pageSubtitle">按照业务流程完成询价、订单、费用、对账和基础资料维护。</p></div><div class="heading-actions"><button class="button button-secondary" data-guide-action="dashboard">返回工作台</button></div></section>
+    <section class="guide-grid">
+      <article class="panel guide-card"><div class="guide-card-heading"><span class="guide-index">01</span><div><h2>登录与账户</h2><p>首次使用先完成登录，账户信息可以在系统设置中维护。</p></div></div><ol class="guide-list"><li>使用用户名、密码和工作空间代码登录。默认工作空间代码为 <strong>HYJ</strong>。</li><li>没有账户时可以点击“注册新账户”，注册后会自动进入系统。</li><li>登录后点击右上角用户名，可以修改显示名称和登录密码。</li><li>管理员可以在系统设置中新增、停用或启用其他用户。</li></ol></article>
+      <article class="panel guide-card"><div class="guide-card-heading"><span class="guide-index">02</span><div><h2>询价管理</h2><p>记录客户询价，保存报价明细并继续转为订单。</p></div></div><ol class="guide-list"><li>进入“询价管理”，点击“新增询价”。</li><li>填写客户、起运港、目的港、日期和报价明细后保存。</li><li>在询价列表中使用搜索、状态筛选和表头排序查找记录。</li><li>确认报价后使用“转为订单”，系统会生成对应订单。</li></ol></article>
+      <article class="panel guide-card"><div class="guide-card-heading"><span class="guide-index">03</span><div><h2>订单与节点</h2><p>订单页面记录整票货物，节点跟踪页面查看执行进度。</p></div></div><ol class="guide-list"><li>进入“订单管理”创建或编辑订单，订舱、提单、收货人、货物和箱封号信息按标签维护。</li><li>需要查看全量字段时进入“业务总表”，可以横向滚动、调整列宽、拖动列位置和排序。</li><li>进入“节点跟踪”后，可以按状态、日期和关键词查看节点。</li><li>完成一个节点后，点击对应操作按钮并刷新，订单状态会同步更新。</li></ol></article>
+      <article class="panel guide-card"><div class="guide-card-heading"><span class="guide-index">04</span><div><h2>费用与账单</h2><p>先录入收费和付费，再生成账单并完成后续财务处理。</p></div></div><ol class="guide-list"><li>进入“费用管理”，选择订单后分别维护收费列表和付费列表。</li><li>点击新增时会在对应列表底部增加一行，填写完成后保存。</li><li>选择需要出账的费用，点击生成收费账单或付费账单。</li><li>进入“帐单管理”查看账单明细，确认后再进入对账销账流程。</li></ol></article>
+      <article class="panel guide-card"><div class="guide-card-heading"><span class="guide-index">05</span><div><h2>对账、销账与利润</h2><p>财务记录按照账单进入收款、付款、发票和销账环节。</p></div></div><ol class="guide-list"><li>在“对帐销帐”中切换收付款、发票管理和销账记录。</li><li>按账单逐笔完成对账、发票确认和销账，页面会保留处理状态。</li><li>进入“利润分析”，选择客户或销售员，并填写起始日期和结束日期。</li><li>点击查询后查看选定时间范围内的收入、成本和利润汇总。</li></ol></article>
+      <article class="panel guide-card"><div class="guide-card-heading"><span class="guide-index">06</span><div><h2>资料中心与日常维护</h2><p>先维护基础资料，再录入业务数据，可以减少重复输入。</p></div></div><ol class="guide-list"><li>在“资料中心”维护客户、公司性质、港口、船公司、箱型、包装类型、船名和费用项目。</li><li>资料列表支持搜索、排序、调整列宽和调整列位置。</li><li>工作台的全局搜索可以查找订单、询价和账单。</li><li>重要操作前建议使用后端备份命令备份 <code>backend/data/freight.db</code>。</li></ol></article>
+    </section><section class="guide-callout"><span data-icon="alert-circle"></span><div><strong>使用提示</strong><p>本系统默认服务地址是 <code>http://127.0.0.1:5000</code>。通过内网穿透访问时，穿透客户端应连接这台电脑的 5000 端口，使用者再通过工作空间代码和自己的账户登录。</p></div></section>`;
+}
+
+function initGuidePage() {
+  contentArea.querySelector('[data-guide-action="dashboard"]')?.addEventListener('click', () => showPage('工作台'));
+}
+
 // 资料中心按客户提供的基础资料结构配置字段，演示数据只用于前端预览，新增内容保留在当前会话。
 const masterDataDefinitions = {
   客户管理: {
@@ -2124,6 +2140,9 @@ function showPage(pageName) {
   } else if (pageName === '系统设置') {
     contentArea.innerHTML = settingsPageMarkup();
     initSettingsPage();
+  } else if (pageName === '操作指引') {
+    contentArea.innerHTML = guidePageMarkup();
+    initGuidePage();
   } else if (Object.hasOwn(directorySources, pageName)) {
     showRecordList(pageName);
   } else {
@@ -2175,7 +2194,7 @@ document.querySelector('.top-action').addEventListener('click', openGlobalSearch
 document.querySelector('.notification-button').addEventListener('click', () => showToast('你有 3 条待处理提醒'));
 document.querySelector('.top-user')?.addEventListener('click', () => showPage('系统设置'));
 document.querySelector('.sidebar-user .icon-button')?.addEventListener('click', () => showPage('系统设置'));
-document.querySelector('.support-card')?.addEventListener('click', () => showToast('操作指引将在确认业务流程后补充'));
+document.querySelector('.support-card')?.addEventListener('click', () => showPage('操作指引'));
 
 document.querySelector('.work-date strong').textContent = localDay().replaceAll('-', '.');
 document.querySelector('#exitDemo').onclick = () => {

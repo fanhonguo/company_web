@@ -51,7 +51,7 @@
         <label>工作空间代码<input name="workspaceCode" value="HYJ" required></label>
         <button class="button button-primary" type="submit">${isRegister ? '注册并登录' : '登录'}</button>
         <button class="auth-mode-toggle" type="button" data-auth-mode="${isRegister ? 'login' : 'register'}">${isRegister ? '已有账户？返回登录' : '还没有账户？注册新账户'}</button>
-        <small>${isRegister ? '用户名限 3 到 32 位字母、数字、点、下划线或短横线，密码至少 6 个字符。' : '演示环境账户为 demo，生产环境请修改初始密码。'}</small>`;
+        <small>${isRegister ? '用户名限 3 到 32 位字母、数字、点、下划线或短横线，密码至少 6 个字符。' : '初始管理员账户为 demo，首次登录后请在系统设置中修改密码。'}</small>`;
       form.querySelector('[data-auth-mode]').addEventListener('click', event => renderMode(event.currentTarget.dataset.authMode));
     };
     loginDialog.renderAuthMode = renderMode;
