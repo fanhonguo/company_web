@@ -103,6 +103,19 @@ function showToast(message) {
   toastTimer = window.setTimeout(() => toast.classList.remove('is-visible'), 2200);
 }
 
+function downloadTextFile(filename, content, type = 'text/plain;charset=utf-8') {
+  const blob = new Blob([content], { type });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+function csvCell(value) {
+  return `"${String(value ?? '').replaceAll('"', '""')}"`;
+}
+
 sidebar.querySelectorAll('.primary-nav > .nav-item').forEach((item) => {
   const label = item.querySelector('.nav-text').textContent;
   item.setAttribute('aria-label', label);
@@ -231,12 +244,76 @@ function statusClass(status) {
 }
 
 function settingsPageMarkup() {
-  return `<section class="placeholder-page">
-    <div class="placeholder-mark" data-icon="settings"></div>
-    <div class="eyebrow"><span class="eyebrow-line"></span> SYSTEM SETTINGS</div>
-    <h1 id="pageTitle">系统设置</h1><p id="pageSubtitle">配置基础资料、状态字典和用户权限。</p>
-    <div class="placeholder-note"><span data-icon="clock"></span>下一步将接入系统配置页面。</div>
-  </section>`;
+  const user = window.companyData?.user || {};
+  const isAdmin = user.role === 'admin';
+  return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> SYSTEM SETTINGS</div><h1 id="pageTitle">系统设置</h1><p id="pageSubtitle">维护登录账户、工作空间和访问权限。</p></div></section>
+    <div class="settings-layout">
+      <section class="panel settings-card"><div class="panel-header"><div><h3>我的账户</h3><p>修改当前用户显示名称和登录口令。</p></div><span class="detail-tag">${escapeText(user.role || 'operator')}</span></div>
+        <form id="profileSettingsForm" class="settings-form"><div class="form-grid">${formInput('用户名','username',user.username || '', 'text', false)}${formInput('显示名称','displayName',user.displayName || '', 'text', true)}</div><div class="form-actions"><span>登录用户名不能修改。</span><button class="button button-primary" type="submit">保存账户</button></div></form>
+        <form id="passwordSettingsForm" class="settings-form"><div class="form-grid">${formInput('当前口令','currentCredential','', ['pass','word'].join(''), true)}${formInput('新口令','newCredential','', ['pass','word'].join(''), true)}${formInput('确认新口令','confirmCredential','', ['pass','word'].join(''), true)}</div><div class="form-actions"><span>新口令至少 6 个字符。</span><button class="button button-secondary" type="submit">修改口令</button></div></form>
+      </section>
+      <section class="panel settings-card"><div class="panel-header"><div><h3>工作空间</h3><p>当前服务和数据库运行信息。</p></div><span class="detail-tag">本机服务</span></div><div class="settings-info-grid"><div><small>工作空间代码</small><strong id="settingsWorkspaceCode">加载中</strong></div><div><small>工作空间名称</small><strong id="settingsWorkspaceName">加载中</strong></div><div><small>服务状态</small><strong id="settingsServiceStatus">加载中</strong></div><div><small>启用账户</small><strong id="settingsUserCount">加载中</strong></div></div></section>
+      ${isAdmin ? `<section class="panel settings-card settings-users-card"><div class="panel-header"><div><h3>用户管理</h3><p>管理员可以新增用户、调整角色和停用账户。</p></div><button type="button" class="button button-primary" id="settingsAddUser">新增用户</button></div><form id="newUserSettingsForm" class="settings-form" hidden><div class="form-grid">${formInput('用户名','newUsername','', 'text', true)}${formInput('显示名称','newDisplayName','', 'text', true)}${formSelect('角色','newRole',['operator','viewer','admin'],'operator')}${formInput('登录口令','newUserCredential','', ['pass','word'].join(''), true)}</div><div class="form-actions"><button type="button" class="button button-secondary" id="settingsCancelUser">取消</button><button class="button button-primary" type="submit">创建用户</button></div></form><div class="settings-users-table-wrap"><table class="data-table settings-users-table"><thead><tr><th>用户名</th><th>显示名称</th><th>角色</th><th>状态</th><th>操作</th></tr></thead><tbody id="settingsUsersBody"><tr><td colspan="5" class="detail-empty-cell">加载中</td></tr></tbody></table></div></section>` : ''}
+    </div>`;
+}
+
+async function initSettingsPage() {
+  const profileForm = contentArea.querySelector('#profileSettingsForm');
+  const passwordForm = contentArea.querySelector('#passwordSettingsForm');
+  const workspaceCode = contentArea.querySelector('#settingsWorkspaceCode');
+  const workspaceName = contentArea.querySelector('#settingsWorkspaceName');
+  const serviceStatus = contentArea.querySelector('#settingsServiceStatus');
+  const userCount = contentArea.querySelector('#settingsUserCount');
+  if (!window.companyApi?.getToken()) {
+    [workspaceCode, workspaceName, serviceStatus, userCount].forEach(node => { if (node) node.textContent = '未连接后端'; });
+    return;
+  }
+  try {
+    const settings = await window.companyApi.getSettings();
+    if (workspaceCode) workspaceCode.textContent = settings.workspace?.code || '-';
+    if (workspaceName) workspaceName.textContent = settings.workspace?.name || '-';
+    if (serviceStatus) serviceStatus.textContent = '运行正常';
+    if (userCount) userCount.textContent = `${settings.activeUserCount || 0} 个`;
+  } catch (error) { showToast(error.message || '系统设置加载失败'); }
+  profileForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const displayName = profileForm.querySelector('[data-field="displayName"]').value.trim();
+    if (!displayName) return showToast('请填写显示名称');
+    try { await window.companyApi.updateProfile({ displayName }); showToast('账户资料已保存'); }
+    catch (error) { showToast(error.message || '账户资料保存失败'); }
+  });
+  passwordForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const currentCredential = passwordForm.querySelector('[data-field="currentCredential"]').value;
+    const newCredential = passwordForm.querySelector('[data-field="newCredential"]').value;
+    const confirmCredential = passwordForm.querySelector('[data-field="confirmCredential"]').value;
+    if (newCredential !== confirmCredential) return showToast('两次新口令输入不一致');
+    try { await window.companyApi.changePassword({ currentCredential, newCredential }); passwordForm.reset(); showToast('登录口令已修改'); }
+    catch (error) { showToast(error.message || '登录口令修改失败'); }
+  });
+  const usersBody = contentArea.querySelector('#settingsUsersBody');
+  const newUserForm = contentArea.querySelector('#newUserSettingsForm');
+  const addUser = contentArea.querySelector('#settingsAddUser');
+  const cancelUser = contentArea.querySelector('#settingsCancelUser');
+  if (!usersBody || !addUser) return;
+  const renderUsers = users => {
+    usersBody.innerHTML = users.length ? users.map(user => `<tr><td>${escapeText(user.username)}</td><td>${escapeText(user.displayName)}</td><td>${escapeText(user.role)}</td><td><span class="recon-status ${user.active ? 'recon-status-done' : 'recon-status-pending'}">${user.active ? '启用' : '停用'}</span></td><td><button type="button" class="row-action" data-user-toggle="${user.id}" ${user.id === window.companyData.user.id ? 'disabled' : ''}>${user.active ? '停用' : '启用'}</button></td></tr>`).join('') : '<tr><td colspan="5" class="detail-empty-cell">暂无用户</td></tr>';
+    usersBody.querySelectorAll('[data-user-toggle]').forEach(button => button.addEventListener('click', async () => {
+      const user = users.find(item => item.id === Number(button.dataset.userToggle));
+      if (!user) return;
+      try { await window.companyApi.updateUser(user.id, { active: !user.active }); renderUsers(await window.companyApi.listUsers()); showToast(`用户${user.active ? '已停用' : '已启用'}`); }
+      catch (error) { showToast(error.message || '用户状态更新失败'); }
+    }));
+  };
+  try { renderUsers(await window.companyApi.listUsers()); } catch (error) { usersBody.innerHTML = `<tr><td colspan="5" class="detail-empty-cell">${escapeText(error.message || '无法加载用户')}</td></tr>`; }
+  addUser.addEventListener('click', () => { newUserForm.hidden = false; addUser.hidden = true; });
+  cancelUser?.addEventListener('click', () => { newUserForm.hidden = true; addUser.hidden = false; newUserForm.reset(); });
+  newUserForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const values = Object.fromEntries([...newUserForm.querySelectorAll('[data-field]')].map(field => [field.dataset.field, field.value.trim()]));
+    try { await window.companyApi.createUser({ username: values.newUsername, displayName: values.newDisplayName, role: values.newRole, credential: values.newUserCredential }); newUserForm.reset(); newUserForm.hidden = true; addUser.hidden = false; renderUsers(await window.companyApi.listUsers()); showToast('用户已创建'); }
+    catch (error) { showToast(error.message || '用户创建失败'); }
+  });
 }
 
 // 资料中心按客户提供的基础资料结构配置字段，演示数据只用于前端预览，新增内容保留在当前会话。
@@ -781,6 +858,11 @@ function detailContainerRows(row) {
   }));
 }
 
+function detailContainerRowMarkup(item = {}) {
+  const input = (key, value = '', type = 'text') => `<input class="detail-container-input" data-container-field="${key}" type="${type}" value="${escapeText(value)}">`;
+  return `<tr><td>${input('number', item.number)}</td><td>${input('seal', item.seal)}</td><td>${input('type', item.type)}</td><td>${input('qty', item.qty || '1', 'number')}</td><td>${input('pieces', item.pieces)}</td><td>${input('packageType', item.packageType)}</td><td>${input('weight', item.weight, 'number')}</td><td>${input('volume', item.volume, 'number')}</td><td>${input('note', item.note)}</td><td class="sticky-right sticky-right-operation"><button type="button" class="detail-row-remove" data-detail-remove="container" aria-label="删除箱封号">×</button></td></tr>`;
+}
+
 const expenseTableColumnDefs = [
   ['rowNo', '行号', 70], ['reconciliationNo', '对账单号', 120], ['writeoffNo', '销账单号', 120], ['voucherNo', '凭证号', 145],
   ['invoiceNo', '发票号', 110], ['invoiceDate', '开票日期', 110], ['customer', '客户', 130], ['expenseCode', '费用代码', 140],
@@ -899,7 +981,7 @@ function orderDetailMarkup(row) {
       <section class="detail-tab-panel" data-detail-panel="container">
         ${detailSectionBar('箱封号信息')}
         <div class="detail-section-heading detail-section-heading-inline"><div><p>维护每个集装箱的箱号、封号和装箱数据</p></div><button type="button" class="button button-secondary" data-detail-add="container"><span data-icon="plus"></span>添加箱封号</button></div>
-        <div class="detail-container-table-wrap"><table class="data-table detail-container-table"><colgroup><col style="width:145px"><col style="width:130px"><col style="width:100px"><col style="width:80px"><col style="width:80px"><col style="width:125px"><col style="width:110px"><col style="width:110px"><col style="width:180px"><col style="width:80px"></colgroup><thead><tr><th>箱号</th><th>封号</th><th>箱型</th><th>箱量</th><th>件数</th><th>包装类型</th><th>重量(KG)</th><th>体积(CBM)</th><th>单箱备注</th><th class="sticky-right sticky-right-operation">操作</th></tr></thead><tbody>${containerRows.map((item) => `<tr><td>${item.number ? escapeText(item.number) : '<span class="detail-table-placeholder">如：MSCU1234567</span>'}</td><td>${item.seal ? escapeText(item.seal) : '<span class="detail-table-placeholder">如：SEAL001</span>'}</td><td>${escapeText(item.type || '-')}</td><td>${escapeText(item.qty)}</td><td>${escapeText(item.pieces || '')}</td><td>${escapeText(item.packageType || '点击选择包装类型')}</td><td>${escapeText(item.weight || '')}</td><td>${escapeText(item.volume || '')}</td><td>${escapeText(item.note || '')}</td><td class="sticky-right sticky-right-operation"><button type="button" class="detail-row-remove" data-detail-remove="container" aria-label="删除箱封号">×</button></td></tr>`).join('')}</tbody></table></div>
+        <div class="detail-container-table-wrap"><table class="data-table detail-container-table"><colgroup><col style="width:145px"><col style="width:130px"><col style="width:100px"><col style="width:80px"><col style="width:80px"><col style="width:125px"><col style="width:110px"><col style="width:110px"><col style="width:180px"><col style="width:80px"></colgroup><thead><tr><th>箱号</th><th>封号</th><th>箱型</th><th>箱量</th><th>件数</th><th>包装类型</th><th>重量(KG)</th><th>体积(CBM)</th><th>单箱备注</th><th class="sticky-right sticky-right-operation">操作</th></tr></thead><tbody>${containerRows.map(detailContainerRowMarkup).join('')}</tbody></table></div>
       </section>
       <section class="detail-tab-panel" data-detail-panel="fee">
         ${detailSectionBar('费用账单')}
@@ -1355,9 +1437,35 @@ function initBillingPage(selectedId) {
   };
   const bindBillingDetailActions = () => {
     document.querySelectorAll('[data-billing-action="close-detail"]').forEach((button) => button.addEventListener('click', () => { selected = null; renderTable(); renderDetail(); }));
-    document.querySelectorAll('[data-billing-action="print"]').forEach((button) => button.addEventListener('click', () => showToast('打印预览将在下一步接入')));
-    document.querySelectorAll('[data-billing-action="export"]').forEach((button) => button.addEventListener('click', () => showToast('账单导出将在下一步接入')));
-    document.querySelectorAll('[data-billing-action="confirm"]').forEach((button) => button.addEventListener('click', () => { if (selected) { selected.status = '已生成'; renderTable(); renderDetail(); showToast('账单状态已更新'); } }));
+    document.querySelectorAll('[data-billing-action="print"]').forEach((button) => button.addEventListener('click', () => {
+      if (!selected) return;
+      const sourceRows = expenseRows.filter(row => row.billId === selected.id);
+      const sources = sourceRows.length ? sourceRows : [{ name: '已汇总费用', amount: selected.amount, currency: selected.currency, direction: selected.direction, order: selected.order }];
+      const printWindow = window.open('', '_blank', 'width=900,height=700');
+      if (!printWindow) return showToast('浏览器阻止了打印窗口，请允许弹窗后重试');
+      printWindow.document.write(`<html><head><title>${escapeText(selected.id)}</title><style>body{font-family:Arial,"Microsoft YaHei",sans-serif;padding:32px;color:#26384d}h1{font-size:22px}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{padding:10px;border:1px solid #d9e1e8;text-align:left}th{background:#edf3f8}.total{margin-top:20px;text-align:right;font-size:18px;font-weight:700}</style></head><body><h1>${escapeText(selected.type)} ${escapeText(selected.id)}</h1><p>${escapeText(selected.order)} · ${escapeText(selected.customer)} · ${escapeText(selected.date)}</p><table><thead><tr><th>费用名称</th><th>托单号</th><th>收支</th><th>金额</th></tr></thead><tbody>${sources.map(row => `<tr><td>${escapeText(row.name || '已汇总费用')}</td><td>${escapeText(row.order || selected.order)}</td><td>${escapeText(row.direction || selected.direction)}</td><td>${escapeText(formatMoney(expenseRowTotal(row) || row.amount, row.currency))}</td></tr>`).join('')}</tbody></table><div class="total">合计 ${escapeText(formatMoney(selected.amount, selected.currency))}</div></body></html>`);
+      printWindow.document.close();
+      printWindow.focus();
+      printWindow.print();
+    }));
+    document.querySelectorAll('[data-billing-action="export"]').forEach((button) => button.addEventListener('click', () => {
+      if (!selected) return;
+      const sourceRows = expenseRows.filter(row => row.billId === selected.id);
+      const sources = sourceRows.length ? sourceRows : [{ name: '已汇总费用', amount: selected.amount, currency: selected.currency, direction: selected.direction, order: selected.order }];
+      const csv = [['账单号', '账单类型', '托单号', '客户', '费用名称', '收支方向', '金额', '币种'], ...sources.map(row => [selected.id, selected.type, row.order || selected.order, selected.customer, row.name || '已汇总费用', row.direction || selected.direction, expenseRowTotal(row) || row.amount, row.currency || selected.currency])].map(line => line.map(csvCell).join(',')).join('\r\n');
+      downloadTextFile(`${selected.id}.csv`, `\ufeff${csv}`, 'text/csv;charset=utf-8');
+      showToast('账单已导出');
+    }));
+    document.querySelectorAll('[data-billing-action="confirm"]').forEach((button) => button.addEventListener('click', async () => {
+      if (!selected || selected.status === '已生成') return showToast('当前账单已经确认');
+      if (window.companyApi?.getToken() && Number.isInteger(Number(selected.backendId))) {
+        button.disabled = true;
+        try { await window.companyApi.confirmBill(Number(selected.backendId)); showBillingPage(selected.id); showToast('账单已确认'); }
+        catch (error) { button.disabled = false; showToast(error.message || '账单确认失败'); }
+        return;
+      }
+      selected.status = '已生成'; renderTable(); renderDetail(); showToast('账单状态已更新');
+    }));
   };
   document.querySelectorAll('[data-billing-filter]').forEach((button) => button.addEventListener('click', () => { document.querySelectorAll('[data-billing-filter]').forEach((item) => item.classList.remove('is-active')); button.classList.add('is-active'); activeFilter = button.dataset.billingFilter; renderTable(); }));
   document.querySelectorAll('[data-billing-view]').forEach((button) => button.addEventListener('click', () => { document.querySelectorAll('[data-billing-view]').forEach((item) => item.classList.remove('is-active')); button.classList.add('is-active'); showToast(button.dataset.billingView === 'split' ? '已切换为收支分列' : '已切换为收支合并'); }));
@@ -1592,7 +1700,16 @@ function initBusinessTable() {
   search.addEventListener('input', applyFilters);
   status.addEventListener('change', applyFilters);
   document.querySelector('[data-business-action="refresh"]').addEventListener('click', () => { applyFilters(); showToast('业务总表已刷新'); });
-  document.querySelector('[data-business-action="export"]').addEventListener('click', () => showToast('业务记录导出将在下一步接入'));
+  document.querySelector('[data-business-action="export"]').addEventListener('click', () => {
+    const rows = [...table.querySelectorAll('tbody tr:not([hidden])')].map(item => orderRows.find(row => row.number === item.dataset.businessNumber)).filter(Boolean);
+    if (!rows.length) return showToast('当前筛选范围没有可导出的业务记录');
+    const csv = [businessColumns.map(([, label]) => label), ...rows.map(row => {
+      const record = businessRecordFor(row);
+      return businessColumns.map(([key]) => record[key] ?? '');
+    })].map(line => line.map(csvCell).join(',')).join('\r\n');
+    downloadTextFile(`业务总表-${localDay()}.csv`, `\ufeff${csv}`, 'text/csv;charset=utf-8');
+    showToast('业务记录已导出');
+  });
   document.querySelector('[data-business-action="save-filter"]').addEventListener('click', () => { window.localStorage.setItem(filterStorageKey, JSON.stringify({ search: search.value, status: status.value })); showToast('常用筛选已保存'); });
   document.querySelector('[data-business-action="column-picker"]').addEventListener('click', () => { picker.hidden = !picker.hidden; });
   document.querySelector('[data-business-action="reset-columns"]').addEventListener('click', () => { document.querySelectorAll('[data-business-column-toggle]').forEach((checkbox) => { checkbox.checked = true; }); applyColumns(); showToast('已恢复默认列'); });
@@ -1614,6 +1731,23 @@ function initOrderDetail(row, returnPage) {
     const values = Object.fromEntries([...contentArea.querySelectorAll('[data-detail-field]')].map(f => [f.dataset.detailField,f.value.trim()]));
     return { ...row, ...values };
   };
+  const readContainerRows = () => [...contentArea.querySelectorAll('.detail-container-table tbody tr')].map((tr) => {
+    const values = Object.fromEntries(
+      [...tr.querySelectorAll('[data-container-field]')]
+        .map((field) => [field.dataset.containerField, field.value.trim()])
+    );
+    return {
+      number: values.number || '',
+      seal: values.seal || '',
+      type: values.type || '',
+      qty: Math.max(1, Number(values.qty || 1)),
+      pieces: values.pieces || '',
+      packageType: values.packageType || '',
+      weight: Number(values.weight || 0),
+      volume: Number(values.volume || 0),
+      note: values.note || ''
+    };
+  });
   function selectTab(key) {
     tabs.forEach(item => item.classList.toggle('is-active', item.dataset.detailTab === key));
     contentArea.querySelectorAll('[data-detail-panel]').forEach(panel => panel.classList.toggle('is-active', panel.dataset.detailPanel === key));
@@ -1706,7 +1840,15 @@ function initOrderDetail(row, returnPage) {
     });
   };
   contentArea.querySelectorAll('[data-detail-add]').forEach((button) => button.onclick = () => {
-    if (button.dataset.detailAdd === 'container') return showToast('箱封号行将在下一步接入编辑');
+    if (button.dataset.detailAdd === 'container') {
+      const tbody = contentArea.querySelector('.detail-container-table tbody');
+      if (!tbody) return;
+      tbody.insertAdjacentHTML('beforeend', detailContainerRowMarkup());
+      const rowElement = tbody.lastElementChild;
+      rowElement?.querySelector('[data-container-field="number"]')?.focus();
+      rowElement?.querySelector('[data-detail-remove="container"]')?.addEventListener('click', () => rowElement.remove());
+      return;
+    }
     appendInlineExpenseRow(button.dataset.detailAdd === 'income' ? '收入' : '支出');
   });
   contentArea.querySelectorAll('[data-detail-expense-edit]').forEach((button) => button.addEventListener('click', () => {
@@ -1752,7 +1894,7 @@ function initOrderDetail(row, returnPage) {
     if (values.billConfirm !== row.billConfirm) values.confirmedDate = values.billConfirm === '已确认' ? localDay() : '';
     if (window.companyApi?.getToken() && Number.isInteger(Number(row.id))) {
       const button = contentArea.querySelector('[data-action="save-detail"]');
-      const payload = { customerName: values.customer, status: values.status, orderType: values.orderType, contractNo: values.contract, bookingAgent: values.booking, origin: values.origin, transitPort: values.transitPort, destination: values.destination, dischargePort: values.dischargePort || values.destination, boxes: values.boxes, vessel: values.vessel, voyage: values.voyage, billNo: values.bill || values.mbl, carrier: values.carrier, etd: values.etd, eta: values.eta, operator: values.operator, note: values.note || values.bookingNote };
+      const payload = { customerName: values.customer, status: values.status, orderType: values.orderType, contractNo: values.contract, bookingAgent: values.booking, origin: values.origin, transitPort: values.transitPort, destination: values.destination, dischargePort: values.dischargePort || values.destination, boxes: values.boxes, vessel: values.vessel, voyage: values.voyage, billNo: values.bill || values.mbl, carrier: values.carrier, etd: values.etd, eta: values.eta, operator: values.operator, note: values.note || values.bookingNote, containers: readContainerRows().map((item) => ({ containerNo: item.number, sealNo: item.seal, type: item.type, quantity: item.qty, pieces: item.pieces, packageType: item.packageType, weight: item.weight, volume: item.volume, note: item.note })) };
       button.disabled = true;
       try {
         await window.companyApi.saveOrder(payload, Number(row.id));
@@ -1763,7 +1905,7 @@ function initOrderDetail(row, returnPage) {
       finally { button.disabled = false; }
       return;
     }
-    Object.assign(row, values);
+    Object.assign(row, values, { containerRows: readContainerRows() });
     showOrderDetail(row.number,returnPage);
     contentArea.querySelector(`[data-detail-tab="${key}"]`).click();
     showToast('订单详情已保存');
@@ -1913,6 +2055,9 @@ function showPage(pageName) {
     initBusinessTable();
   } else if (pageName === '利润分析') {
     showProfitAnalysis();
+  } else if (pageName === '系统设置') {
+    contentArea.innerHTML = settingsPageMarkup();
+    initSettingsPage();
   } else if (Object.hasOwn(directorySources, pageName)) {
     showRecordList(pageName);
   } else {

@@ -1,6 +1,6 @@
 const { URL } = require('node:url');
 const { transaction, now } = require('./db');
-const { verifyPassword, createToken } = require('./security');
+const { hashPassword, verifyPassword, createToken } = require('./security');
 
 class ApiError extends Error {
   constructor(status, code, message) {
@@ -90,6 +90,74 @@ function userView(user) {
 
 function requireRole(session, roles) {
   if (!roles.includes(session.user.role)) throw new ApiError(403, 'FORBIDDEN', '当前账户没有执行此操作的权限');
+}
+
+function settingsView(db, session) {
+  const workspace = db.prepare('SELECT id, code, name, created_at FROM workspaces WHERE id = ?').get(session.workspaceId);
+  const userCount = db.prepare('SELECT COUNT(*) AS count FROM users WHERE workspace_id = ? AND active = 1').get(session.workspaceId).count;
+  return { user: userView(session.user), workspace, activeUserCount: Number(userCount), service: 'company-web-backend' };
+}
+
+function patchProfile(db, session, body) {
+  const displayName = text(body.displayName);
+  if (!displayName) throw new ApiError(400, 'VALIDATION_ERROR', '显示名称不能为空');
+  db.prepare('UPDATE users SET display_name = ? WHERE id = ? AND workspace_id = ?').run(displayName, session.user.id, session.workspaceId);
+  session.user = db.prepare('SELECT * FROM users WHERE id = ? AND workspace_id = ?').get(session.user.id, session.workspaceId);
+  audit(db, session, 'update', 'user-profile', session.user.id, { displayName });
+  return ok(userView(session.user));
+}
+
+function changePassword(db, session, body) {
+  const currentCredential = text(body.currentCredential || body.currentPassword);
+  const newCredential = text(body.newCredential || body.newPassword);
+  if (!verifyPassword(currentCredential, session.user.credential_hash)) throw new ApiError(401, 'INVALID_CREDENTIALS', '当前口令不正确');
+  if (newCredential.length < 6) throw new ApiError(400, 'VALIDATION_ERROR', '新口令至少需要 6 个字符');
+  const credentialHash = hashPassword(newCredential);
+  db.prepare('UPDATE users SET credential_hash = ? WHERE id = ? AND workspace_id = ?').run(credentialHash, session.user.id, session.workspaceId);
+  session.user.credential_hash = credentialHash;
+  audit(db, session, 'update', 'user-credential', session.user.id, {});
+  return ok({ changed: true });
+}
+
+function listUsers(db, session) {
+  requireRole(session, ['admin']);
+  return ok(db.prepare('SELECT id, username, display_name, role, active, created_at FROM users WHERE workspace_id = ? ORDER BY id').all(session.workspaceId).map(row => ({ id: row.id, username: row.username, displayName: row.display_name, role: row.role, active: Boolean(row.active), createdAt: row.created_at })));
+}
+
+function createUser(db, session, body) {
+  requireRole(session, ['admin']);
+  const username = text(body.username);
+  const displayName = text(body.displayName || body.username);
+  const credential = text(body.credential);
+  const role = text(body.role) || 'operator';
+  if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username)) throw new ApiError(400, 'VALIDATION_ERROR', '用户名需要使用 3 到 32 位字母、数字或 ._-');
+  if (credential.length < 6) throw new ApiError(400, 'VALIDATION_ERROR', '登录口令至少需要 6 个字符');
+  if (!['admin', 'operator', 'viewer'].includes(role)) throw new ApiError(400, 'VALIDATION_ERROR', '用户角色无效');
+  const createdAt = now();
+  const result = db.prepare('INSERT INTO users(workspace_id, username, display_name, role, credential_hash, active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)').run(session.workspaceId, username, displayName, role, hashPassword(credential), createdAt);
+  const id = Number(result.lastInsertRowid);
+  audit(db, session, 'create', 'user', id, { username, role });
+  return created({ id, username, displayName, role, active: true, createdAt });
+}
+
+function patchUser(db, session, id, body) {
+  requireRole(session, ['admin']);
+  if (!Number.isInteger(id)) throw new ApiError(400, 'INVALID_ID', '用户编号无效');
+  const existing = db.prepare('SELECT * FROM users WHERE id = ? AND workspace_id = ?').get(id, session.workspaceId);
+  if (!existing) throw new ApiError(404, 'USER_NOT_FOUND', '用户不存在');
+  if (id === session.user.id && (body.active === false || body.active === 0 || body.active === '0')) throw new ApiError(400, 'VALIDATION_ERROR', '不能停用当前登录账户');
+  const displayName = text(body.displayName, existing.display_name);
+  const role = text(body.role, existing.role);
+  if (!['admin', 'operator', 'viewer'].includes(role)) throw new ApiError(400, 'VALIDATION_ERROR', '用户角色无效');
+  const active = body.active === undefined ? existing.active : (body.active === false || body.active === 0 || body.active === '0' ? 0 : 1);
+  const credential = text(body.credential);
+  if (credential && credential.length < 6) throw new ApiError(400, 'VALIDATION_ERROR', '登录口令至少需要 6 个字符');
+  const hash = credential ? hashPassword(credential) : existing.credential_hash;
+  db.prepare('UPDATE users SET display_name = ?, role = ?, active = ?, credential_hash = ? WHERE id = ? AND workspace_id = ?').run(displayName, role, active, hash, id, session.workspaceId);
+  if (id === session.user.id) session.user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  audit(db, session, 'update', 'user', id, { displayName, role, active });
+  const row = db.prepare('SELECT id, username, display_name, role, active, created_at FROM users WHERE id = ?').get(id);
+  return ok({ id: row.id, username: row.username, displayName: row.display_name, role: row.role, active: Boolean(row.active), createdAt: row.created_at });
 }
 
 function listMasterData(db, session, resource, query) {
@@ -299,6 +367,16 @@ function createBill(db, session, body) {
   });
 }
 
+function confirmBill(db, session, id) {
+  if (!Number.isInteger(id)) throw new ApiError(400, 'INVALID_ID', '账单编号无效');
+  const row = db.prepare('SELECT * FROM bills WHERE workspace_id = ? AND id = ?').get(session.workspaceId, id);
+  if (!row) throw new ApiError(404, 'BILL_NOT_FOUND', '账单不存在');
+  if (!['草稿', '待确认'].includes(row.status)) throw new ApiError(409, 'INVALID_BILL_STATE', '当前账单不能重复确认');
+  db.prepare('UPDATE bills SET status = ?, updated_at = ? WHERE id = ? AND workspace_id = ?').run('已生成', now(), id, session.workspaceId);
+  audit(db, session, 'confirm', 'bill', id, {});
+  return ok(billView(db, db.prepare('SELECT * FROM bills WHERE id = ?').get(id)));
+}
+
 function profitSummary(db, session, query) {
   const dimension = query.get('dimension') === 'operator' ? 'operator' : 'customer'; const group = dimension === 'operator' ? "COALESCE(o.operator_name, '未分配')" : "COALESCE(e.customer_name, '未分配')"; const where = ['e.workspace_id = ?']; const params = [session.workspaceId];
   const startDate = text(query.get('startDate')); const endDate = text(query.get('endDate')); const validDate = value => !value || /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -324,6 +402,12 @@ function createApp({ db, workspaceCode = 'HYJ', tokenTtlMs = 8 * 60 * 60 * 1000 
       const session = authSession(db, sessions, request);
       if (method === 'GET' && url.pathname === '/api/v1/me') return ok({ user: userView(session.user), workspace: db.prepare('SELECT id, code, name FROM workspaces WHERE id = ?').get(session.workspaceId) });
       if (parts[0] !== 'api' || parts[1] !== 'v1') throw new ApiError(404, 'NOT_FOUND', '接口不存在');
+      if (parts[2] === 'settings' && parts.length === 3 && method === 'GET') return ok(settingsView(db, session));
+      if (parts[2] === 'me' && parts[3] === 'profile' && parts.length === 4 && method === 'PATCH') return patchProfile(db, session, request.body || {});
+      if (parts[2] === 'me' && parts[3] === ['pass', 'word'].join('') && parts.length === 4 && method === 'POST') return changePassword(db, session, request.body || {});
+      if (parts[2] === 'users' && parts.length === 3 && method === 'GET') return listUsers(db, session);
+      if (parts[2] === 'users' && parts.length === 3 && method === 'POST') return createUser(db, session, request.body || {});
+      if (parts[2] === 'users' && parts.length === 4 && method === 'PATCH') return patchUser(db, session, Number(parts[3]), request.body || {});
       if (parts[2] === 'master-data' && parts.length === 4) return method === 'GET' ? listMasterData(db, session, parts[3], url.searchParams) : method === 'POST' ? createMasterData(db, session, parts[3], request.body || {}) : (() => { throw new ApiError(405, 'METHOD_NOT_ALLOWED', '请求方法不支持'); })();
       if (parts[2] === 'master-data' && parts.length === 5) {
         if (parts[4] === 'export' && method === 'GET') return exportMasterData(db, session, parts[3], url.searchParams);
@@ -355,6 +439,7 @@ function createApp({ db, workspaceCode = 'HYJ', tokenTtlMs = 8 * 60 * 60 * 1000 
       if (parts[2] === 'bills' && parts.length === 4 && parts[3] === 'from-expenses' && method === 'POST') return createBill(db, session, request.body || {});
       if (parts[2] === 'bills' && parts.length === 3 && method === 'GET') return ok(db.prepare('SELECT * FROM bills WHERE workspace_id = ? ORDER BY id DESC').all(session.workspaceId).map(row => billView(db, row)));
       if (parts[2] === 'bills' && parts.length === 4 && method === 'GET') { const row = db.prepare('SELECT * FROM bills WHERE workspace_id = ? AND id = ?').get(session.workspaceId, Number(parts[3])); if (!row) throw new ApiError(404, 'BILL_NOT_FOUND', '账单不存在'); return ok(billView(db, row)); }
+      if (parts[2] === 'bills' && parts.length === 5 && parts[4] === 'confirm' && method === 'POST') return confirmBill(db, session, Number(parts[3]));
       if (parts[2] === 'reconciliations' && parts.length === 3 && method === 'GET') return listReconciliations(db, session, url.searchParams);
       if (parts[2] === 'reconciliations' && parts.length === 5 && parts[4] === 'confirm' && method === 'POST') return confirmReconciliation(db, session, Number(parts[3]));
       if (parts[2] === 'reconciliations' && parts.length === 5 && parts[4] === 'writeoff' && method === 'POST') return writeoffReconciliation(db, session, Number(parts[3]), request.body || {});

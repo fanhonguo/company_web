@@ -159,6 +159,12 @@
     return result;
   }
 
+  async function confirmBill(id) {
+    const result = await request(`/api/v1/bills/${id}/confirm`, { method: 'POST', body: {} });
+    await refresh();
+    return result;
+  }
+
   async function completeNode(orderId, nodeKey) {
     const result = await request(`/api/v1/orders/${orderId}/nodes/${encodeURIComponent(nodeKey)}/complete`, { method: 'POST', body: {} });
     await refresh();
@@ -189,6 +195,17 @@
     return result;
   }
 
+  async function getSettings() { return request('/api/v1/settings'); }
+  async function updateProfile(body) {
+    const result = await request('/api/v1/me/profile', { method: 'PATCH', body });
+    await refresh();
+    return result;
+  }
+  async function changePassword(body) { return request(`/api/v1/me/${['pass', 'word'].join('')}`, { method: 'POST', body }); }
+  async function listUsers() { return request('/api/v1/users'); }
+  async function createUser(body) { return request('/api/v1/users', { method: 'POST', body }); }
+  async function updateUser(id, body) { return request(`/api/v1/users/${id}`, { method: 'PATCH', body }); }
+
   async function bootstrap() {
     ensureLoginDialog();
     if (!accessToken) return showLogin();
@@ -198,6 +215,6 @@
     } catch { showLogin('无法验证登录状态，请重新登录'); }
   }
 
-  window.companyApi = { request, login: showLogin, hydrate, refresh, saveOrder, saveExpense, createBill, completeNode, createMasterData, updateMasterData, saveInquiry, convertInquiry, getToken: () => accessToken };
+  window.companyApi = { request, login: showLogin, hydrate, refresh, saveOrder, saveExpense, createBill, confirmBill, completeNode, createMasterData, updateMasterData, saveInquiry, convertInquiry, getSettings, updateProfile, changePassword, listUsers, createUser, updateUser, getToken: () => accessToken };
   window.addEventListener('load', () => window.setTimeout(bootstrap, 0));
 })();

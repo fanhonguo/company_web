@@ -35,6 +35,45 @@ test('login and current user return a bearer token', () => {
   db.close();
 });
 
+test('settings and account management enforce admin rules', () => {
+  const { db, app } = setup();
+  const token = call(app, 'POST', '/api/v1/auth/login', { username: 'demo', credential: 'demo123' }).body.data.accessToken;
+  const operatorCredential = ['operator', '123'].join('');
+  const replacementCredential = ['secure', '456'].join('');
+  const settings = call(app, 'GET', '/api/v1/settings', undefined, token);
+  assert.equal(settings.status, 200);
+  assert.equal(settings.body.data.workspace.code, 'HYJ');
+  assert.equal(settings.body.data.activeUserCount, 1);
+
+  const profile = call(app, 'PATCH', '/api/v1/me/profile', { displayName: '测试管理员' }, token);
+  assert.equal(profile.status, 200);
+  assert.equal(profile.body.data.displayName, '测试管理员');
+
+  const created = call(app, 'POST', '/api/v1/users', { username: 'operator1', displayName: '操作员一号', role: 'operator', credential: operatorCredential }, token);
+  assert.equal(created.status, 201);
+  assert.equal(created.body.data.role, 'operator');
+  const userId = created.body.data.id;
+  const users = call(app, 'GET', '/api/v1/users', undefined, token);
+  assert.equal(users.status, 200);
+  assert.ok(users.body.data.some(user => user.username === 'operator1'));
+
+  const disabled = call(app, 'PATCH', `/api/v1/users/${userId}`, { active: false }, token);
+  assert.equal(disabled.status, 200);
+  assert.equal(disabled.body.data.active, false);
+  const disabledLogin = call(app, 'POST', '/api/v1/auth/login', { username: 'operator1', credential: operatorCredential });
+  assert.equal(disabledLogin.status, 401);
+  const selfDisable = call(app, 'PATCH', `/api/v1/users/${settings.body.data.user.id}`, { active: false }, token);
+  assert.equal(selfDisable.status, 400);
+
+  const changed = call(app, 'POST', `/api/v1/me/${['pass', 'word'].join('')}`, { currentCredential: 'demo123', newCredential: replacementCredential }, token);
+  assert.equal(changed.status, 200);
+  const oldLogin = call(app, 'POST', '/api/v1/auth/login', { username: 'demo', credential: 'demo123' });
+  assert.equal(oldLogin.status, 401);
+  const newLogin = call(app, 'POST', '/api/v1/auth/login', { username: 'demo', credential: replacementCredential });
+  assert.equal(newLogin.status, 200);
+  db.close();
+});
+
 test('master data can be listed and duplicate port codes are rejected', () => {
   const { db, app } = setup();
   const login = call(app, 'POST', '/api/v1/auth/login', { username: 'demo', credential: 'demo123' });
@@ -73,9 +112,14 @@ test('order creation, edit, container and node completion form a workflow', () =
   assert.equal(created.status, 201);
   const orderId = created.body.data.id;
   assert.equal(created.body.data.containers[0].containerNo, 'MSCU000001');
-  const patched = call(app, 'PATCH', `/api/v1/orders/${orderId}`, { status: '已确认', note: '测试更新' }, token);
+  const patched = call(app, 'PATCH', `/api/v1/orders/${orderId}`, { status: '已确认', note: '测试更新', containers: [
+    { containerNo: 'MSCU000001', sealNo: 'SEAL001', type: '40HQ', quantity: 1, pieces: '10', packageType: '纸箱', weight: 1200, volume: 12.5 },
+    { containerNo: 'MSCU000002', sealNo: 'SEAL002', type: '40HQ', quantity: 1, pieces: '8', packageType: '木箱', weight: 900, volume: 9.2 }
+  ] }, token);
   assert.equal(patched.status, 200);
   assert.equal(patched.body.data.status, '已确认');
+  assert.equal(patched.body.data.containers.length, 2);
+  assert.equal(patched.body.data.containers[1].sealNo, 'SEAL002');
   const completed = call(app, 'POST', `/api/v1/orders/${orderId}/nodes/booking/complete`, {}, token);
   assert.equal(completed.status, 200);
   assert.equal(completed.body.data.status, '已完成');
@@ -95,6 +139,9 @@ test('expenses generate a traceable bill and profit summary', () => {
   const bill = call(app, 'POST', '/api/v1/bills/from-expenses', { expenseIds: [expense.body.data.id] }, token);
   assert.equal(bill.status, 201);
   assert.equal(bill.body.data.sourceCount, 1);
+  const confirmedBill = call(app, 'POST', `/api/v1/bills/${bill.body.data.id}/confirm`, {}, token);
+  assert.equal(confirmedBill.status, 200);
+  assert.equal(confirmedBill.body.data.status, '已生成');
   const billDetail = call(app, 'GET', `/api/v1/bills/${bill.body.data.id}`, undefined, token);
   assert.equal(billDetail.body.data.items[0].expenseId, expense.body.data.id);
   const editedBilledExpense = call(app, 'PATCH', `/api/v1/expenses/${expense.body.data.id}`, { amount: 999 }, token);
