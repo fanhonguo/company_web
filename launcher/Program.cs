@@ -1,0 +1,543 @@
+using Microsoft.Win32;
+using System.Diagnostics;
+using System.Drawing;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Windows.Forms;
+
+namespace CompanyWebLauncher;
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        ApplicationConfiguration.Initialize();
+        Application.Run(new LauncherForm(args));
+    }
+}
+
+internal sealed class LauncherSettings
+{
+    public bool StartWithWindows { get; set; }
+    public bool StartWebsiteWithLauncher { get; set; }
+    public bool ScheduleEnabled { get; set; }
+    public string StartTime { get; set; } = "08:00";
+    public string StopTime { get; set; } = "18:00";
+    public bool OpenBrowserOnStart { get; set; }
+}
+
+internal sealed class LauncherForm : Form
+{
+    private const int WebsitePort = 5000;
+    private const string AppTitle = "昊奕佳业务系统控制台";
+    private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunRegistryName = "CompanyWebLauncher";
+    private const string StartTaskName = "CompanyWebLauncher - Start Website";
+    private const string StopTaskName = "CompanyWebLauncher - Stop Website";
+
+    private readonly string[] _args;
+    private readonly string _settingsDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CompanyWebLauncher");
+    private readonly string _settingsFile;
+    private readonly string _pidFile;
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 15_000 };
+    private LauncherSettings _settings = new();
+    private Process? _backendProcess;
+    private string? _projectRoot;
+
+    private Label _statusLabel = null!;
+    private Label _detailLabel = null!;
+    private Button _toggleButton = null!;
+    private Button _openButton = null!;
+    private CheckBox _startupCheckBox = null!;
+    private CheckBox _autoStartCheckBox = null!;
+    private CheckBox _scheduleCheckBox = null!;
+    private CheckBox _browserCheckBox = null!;
+    private DateTimePicker _startPicker = null!;
+    private DateTimePicker _stopPicker = null!;
+    private TextBox _logBox = null!;
+
+    public LauncherForm(string[] args)
+    {
+        _args = args;
+        _settingsFile = Path.Combine(_settingsDirectory, "settings.json");
+        _pidFile = Path.Combine(_settingsDirectory, "backend.pid");
+        Text = AppTitle;
+        StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(620, 560);
+        Size = new Size(680, 650);
+        Font = new Font("Microsoft YaHei UI", 9F);
+        BackColor = Color.FromArgb(246, 249, 251);
+        FormClosing += OnFormClosing;
+        Shown += OnShown;
+        _timer.Tick += (_, _) => ApplyScheduleAndRefresh();
+        BuildUi();
+    }
+
+    private void BuildUi()
+    {
+        var root = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(24),
+            ColumnCount = 1,
+            RowCount = 6,
+            BackColor = Color.FromArgb(246, 249, 251)
+        };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 188));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        Controls.Add(root);
+
+        var header = new Panel { Dock = DockStyle.Fill };
+        var title = new Label { Text = AppTitle, Font = new Font(Font.FontFamily, 17F, FontStyle.Bold), ForeColor = Color.FromArgb(21, 53, 78), AutoSize = true, Location = new Point(0, 4) };
+        var subtitle = new Label { Text = "管理本机网站服务、开机启动和自动启停", ForeColor = Color.FromArgb(105, 122, 137), AutoSize = true, Location = new Point(2, 39) };
+        header.Controls.Add(title);
+        header.Controls.Add(subtitle);
+        root.Controls.Add(header, 0, 0);
+
+        var statusPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(18, 12, 18, 12) };
+        _statusLabel = new Label { Text = "正在检查网站状态…", Font = new Font(Font.FontFamily, 12F, FontStyle.Bold), ForeColor = Color.FromArgb(13, 143, 134), AutoSize = true, Location = new Point(18, 12) };
+        _detailLabel = new Label { Text = "", ForeColor = Color.FromArgb(105, 122, 137), AutoSize = true, Location = new Point(18, 43) };
+        statusPanel.Controls.Add(_statusLabel);
+        statusPanel.Controls.Add(_detailLabel);
+        root.Controls.Add(statusPanel, 0, 1);
+
+        var settingsPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(18, 12, 18, 12) };
+        var settingsTitle = new Label { Text = "运行设置", Font = new Font(Font.FontFamily, 11F, FontStyle.Bold), ForeColor = Color.FromArgb(21, 53, 78), AutoSize = true, Location = new Point(18, 10) };
+        settingsPanel.Controls.Add(settingsTitle);
+        _startupCheckBox = new CheckBox { Text = "登录 Windows 时启动控制面板", AutoSize = true, Location = new Point(20, 43) };
+        _autoStartCheckBox = new CheckBox { Text = "控制面板启动后自动启动网站", AutoSize = true, Location = new Point(280, 43) };
+        _browserCheckBox = new CheckBox { Text = "自动启动网站后打开浏览器", AutoSize = true, Location = new Point(20, 75) };
+        _scheduleCheckBox = new CheckBox { Text = "启用每日自动启停", AutoSize = true, Location = new Point(280, 75) };
+        _startPicker = CreateTimePicker(430, 105);
+        _stopPicker = CreateTimePicker(555, 105);
+        var startLabel = new Label { Text = "开始", AutoSize = true, Location = new Point(280, 108), ForeColor = Color.FromArgb(105, 122, 137) };
+        var stopLabel = new Label { Text = "关闭", AutoSize = true, Location = new Point(485, 108), ForeColor = Color.FromArgb(105, 122, 137) };
+        settingsPanel.Controls.AddRange([_startupCheckBox, _autoStartCheckBox, _browserCheckBox, _scheduleCheckBox, startLabel, _startPicker, stopLabel, _stopPicker]);
+        root.Controls.Add(settingsPanel, 0, 2);
+
+        var actionPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0, 12, 0, 0) };
+        _toggleButton = MakeButton("启动网站", 130, true);
+        _toggleButton.Click += (_, _) => ToggleWebsite();
+        _openButton = MakeButton("打开网页", 110, false);
+        _openButton.Click += (_, _) => OpenWebsite();
+        var saveButton = MakeButton("保存设置", 110, false);
+        saveButton.Click += (_, _) => SaveSettingsFromUi();
+        var refreshButton = MakeButton("刷新状态", 110, false);
+        refreshButton.Click += (_, _) => RefreshStatus();
+        actionPanel.Controls.AddRange([_toggleButton, _openButton, saveButton, refreshButton]);
+        root.Controls.Add(actionPanel, 0, 3);
+
+        _logBox = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.White, ForeColor = Color.FromArgb(74, 92, 108), BorderStyle = BorderStyle.FixedSingle }; 
+        root.Controls.Add(_logBox, 0, 4);
+        var footer = new Label { Text = "网站地址：http://127.0.0.1:5000　　配置文件保存在当前 Windows 用户目录", ForeColor = Color.FromArgb(120, 135, 147), AutoSize = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        root.Controls.Add(footer, 0, 5);
+    }
+
+    private DateTimePicker CreateTimePicker(int x, int y)
+    {
+        return new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 82, Location = new Point(x, y) };
+    }
+
+    private static Button MakeButton(string text, int width, bool primary)
+    {
+        return new Button { Text = text, Width = width, Height = 38, FlatStyle = FlatStyle.Flat, BackColor = primary ? Color.FromArgb(13, 143, 134) : Color.White, ForeColor = primary ? Color.White : Color.FromArgb(21, 53, 78), FlatAppearance = { BorderColor = Color.FromArgb(205, 218, 226) }, Margin = new Padding(0, 0, 12, 0) };
+    }
+
+    private void OnShown(object? sender, EventArgs e)
+    {
+        LoadSettings();
+        AttachTrackedProcess();
+        RefreshStatus();
+        _timer.Start();
+
+        if (_args.Any(arg => string.Equals(arg, "--scheduled-start", StringComparison.OrdinalIgnoreCase)))
+        {
+            Hide();
+            StartWebsite(false);
+            BeginInvoke(Close);
+            return;
+        }
+        if (_args.Any(arg => string.Equals(arg, "--scheduled-stop", StringComparison.OrdinalIgnoreCase)))
+        {
+            Hide();
+            StopWebsite();
+            BeginInvoke(Close);
+            return;
+        }
+        if (_args.Any(arg => string.Equals(arg, "--autostart", StringComparison.OrdinalIgnoreCase)) && _settings.StartWebsiteWithLauncher)
+        {
+            if (!_settings.ScheduleEnabled || ShouldRunNow(DateTime.Now)) StartWebsite(_settings.OpenBrowserOnStart);
+        }
+        ApplyScheduleAndRefresh();
+    }
+
+    private void LoadSettings()
+    {
+        try
+        {
+            Directory.CreateDirectory(_settingsDirectory);
+            if (File.Exists(_settingsFile))
+            {
+                _settings = JsonSerializer.Deserialize<LauncherSettings>(File.ReadAllText(_settingsFile)) ?? new LauncherSettings();
+            }
+        }
+        catch (Exception error)
+        {
+            AppendLog($"读取配置失败，已使用默认配置。{error.Message}");
+            _settings = new LauncherSettings();
+        }
+        _startupCheckBox.Checked = _settings.StartWithWindows;
+        _autoStartCheckBox.Checked = _settings.StartWebsiteWithLauncher;
+        _browserCheckBox.Checked = _settings.OpenBrowserOnStart;
+        _scheduleCheckBox.Checked = _settings.ScheduleEnabled;
+        _startPicker.Value = DateTime.Today.Add(ParseTime(_settings.StartTime, new TimeSpan(8, 0, 0)));
+        _stopPicker.Value = DateTime.Today.Add(ParseTime(_settings.StopTime, new TimeSpan(18, 0, 0)));
+    }
+
+    private void SaveSettingsFromUi()
+    {
+        if (_scheduleCheckBox.Checked && _startPicker.Value.TimeOfDay == _stopPicker.Value.TimeOfDay)
+        {
+            MessageBox.Show(this, "每日开始和关闭时间不能相同。", "设置无效", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        _settings = new LauncherSettings
+        {
+            StartWithWindows = _startupCheckBox.Checked,
+            StartWebsiteWithLauncher = _autoStartCheckBox.Checked,
+            OpenBrowserOnStart = _browserCheckBox.Checked,
+            ScheduleEnabled = _scheduleCheckBox.Checked,
+            StartTime = _startPicker.Value.ToString("HH:mm"),
+            StopTime = _stopPicker.Value.ToString("HH:mm")
+        };
+        try
+        {
+            Directory.CreateDirectory(_settingsDirectory);
+            File.WriteAllText(_settingsFile, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
+            UpdateWindowsStartup();
+            string? scheduleWarning = null;
+            try
+            {
+                UpdateScheduledTasks();
+            }
+            catch (Exception error)
+            {
+                scheduleWarning = error.Message;
+                AppendLog($"Windows 计划任务未能更新：{error.Message}");
+            }
+            AppendLog("设置已保存。");
+            ApplyScheduleAndRefresh();
+            var message = scheduleWarning is null
+                ? "设置已保存。"
+                : $"设置已保存，但 Windows 计划任务未能更新。控制台保持运行时仍会按时间自动启停。\n\n{scheduleWarning}";
+            MessageBox.Show(this, message, scheduleWarning is null ? "保存成功" : "部分保存", MessageBoxButtons.OK, scheduleWarning is null ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, $"保存设置失败\n{error.Message}", "保存失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void UpdateWindowsStartup()
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RunRegistryPath);
+        if (key is null) throw new InvalidOperationException("无法写入 Windows 开机启动项。");
+        if (_settings.StartWithWindows)
+        {
+            key.SetValue(RunRegistryName, $"\"{Application.ExecutablePath}\" --autostart");
+        }
+        else
+        {
+            key.DeleteValue(RunRegistryName, false);
+        }
+    }
+
+    private void UpdateScheduledTasks()
+    {
+        RunSchtasks(new[] { "/Delete", "/TN", StartTaskName, "/F" }, ignoreFailure: true);
+        RunSchtasks(new[] { "/Delete", "/TN", StopTaskName, "/F" }, ignoreFailure: true);
+        if (!_settings.ScheduleEnabled) return;
+        var executable = Application.ExecutablePath;
+        CreateScheduledTask(StartTaskName, _settings.StartTime, $"\"{executable}\" --scheduled-start");
+        CreateScheduledTask(StopTaskName, _settings.StopTime, $"\"{executable}\" --scheduled-stop");
+    }
+
+    private static void CreateScheduledTask(string taskName, string time, string command)
+    {
+        RunSchtasks("/Create", "/F", "/SC", "DAILY", "/TN", taskName, "/ST", time, "/TR", command);
+    }
+
+    private static void RunSchtasks(params string[] arguments)
+    {
+        RunSchtasks(arguments, false);
+    }
+
+    private static void RunSchtasks(string[] arguments, bool ignoreFailure)
+    {
+        using var process = new Process();
+        process.StartInfo = new ProcessStartInfo
+        {
+            FileName = "schtasks.exe",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
+        process.Start();
+        process.WaitForExit(8_000);
+        if (!ignoreFailure && process.ExitCode != 0)
+        {
+            var error = process.StandardError.ReadToEnd().Trim();
+            throw new InvalidOperationException($"Windows 计划任务操作失败。{error}");
+        }
+    }
+
+    private void ToggleWebsite()
+    {
+        if (IsWebsiteRunning()) StopWebsite();
+        else StartWebsite(false);
+    }
+
+    private void StartWebsite(bool openBrowser)
+    {
+        if (IsWebsiteRunning())
+        {
+            AppendLog("网站已经在运行。");
+            if (openBrowser) OpenWebsite();
+            RefreshStatus();
+            return;
+        }
+        _projectRoot ??= FindProjectRoot();
+        if (_projectRoot is null)
+        {
+            ShowStartError("找不到项目目录。请将控制台 EXE 放在项目目录内，或放入项目目录的 dist 文件夹。");
+            return;
+        }
+        var serverFile = Path.Combine(_projectRoot, "backend", "src", "server.js");
+        var node = FindNodeExecutable(_projectRoot);
+        if (node is null)
+        {
+            ShowStartError("找不到 Node.js。请安装 Node.js 22.5 或更高版本，或把 node.exe 放在控制台 EXE 同目录。");
+            return;
+        }
+        try
+        {
+            var process = new Process();
+            process.StartInfo = new ProcessStartInfo
+            {
+                FileName = node,
+                WorkingDirectory = _projectRoot,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            process.StartInfo.ArgumentList.Add(serverFile);
+            process.StartInfo.Environment["HOST"] = "127.0.0.1";
+            process.StartInfo.Environment["PORT"] = WebsitePort.ToString();
+            process.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) AppendLog(e.Data); };
+            process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) AppendLog($"错误：{e.Data}"); };
+            process.EnableRaisingEvents = true;
+            process.Exited += (_, _) => BeginInvoke(() => RefreshStatus());
+            process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            _backendProcess = process;
+            Directory.CreateDirectory(_settingsDirectory);
+            File.WriteAllText(_pidFile, process.Id.ToString());
+            AppendLog($"网站已启动，进程编号 {process.Id}。");
+            if (openBrowser) BeginInvoke(OpenWebsite);
+            BeginInvoke(RefreshStatus);
+        }
+        catch (Exception error)
+        {
+            ShowStartError($"网站启动失败。{error.Message}");
+        }
+    }
+
+    private void StopWebsite()
+    {
+        try
+        {
+            var process = _backendProcess;
+            if (process is null || process.HasExited)
+            {
+                process = ReadTrackedProcess();
+            }
+            if (process is not null && !process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(5_000);
+                AppendLog($"网站已关闭，进程编号 {process.Id}。");
+            }
+            else if (IsPortOpen())
+            {
+                AppendLog("检测到 5000 端口被其他程序占用，未执行强制关闭。");
+            }
+            _backendProcess = null;
+            if (File.Exists(_pidFile)) File.Delete(_pidFile);
+        }
+        catch (Exception error)
+        {
+            AppendLog($"关闭网站失败：{error.Message}");
+        }
+        RefreshStatus();
+    }
+
+    private void AttachTrackedProcess()
+    {
+        var process = ReadTrackedProcess();
+        if (process is not null && !process.HasExited) _backendProcess = process;
+    }
+
+    private Process? ReadTrackedProcess()
+    {
+        try
+        {
+            if (!File.Exists(_pidFile)) return null;
+            if (!int.TryParse(File.ReadAllText(_pidFile), out var pid)) return null;
+            var process = Process.GetProcessById(pid);
+            return process.ProcessName.Equals("node", StringComparison.OrdinalIgnoreCase) ? process : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private bool IsWebsiteRunning()
+    {
+        if (_backendProcess is not null && !_backendProcess.HasExited) return true;
+        var tracked = ReadTrackedProcess();
+        if (tracked is not null && !tracked.HasExited)
+        {
+            _backendProcess = tracked;
+            return true;
+        }
+        return IsPortOpen();
+    }
+
+    private static bool IsPortOpen()
+    {
+        try
+        {
+            using var client = new TcpClient();
+            var task = client.ConnectAsync("127.0.0.1", WebsitePort);
+            return task.Wait(400) && client.Connected;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void RefreshStatus()
+    {
+        var running = IsWebsiteRunning();
+        _statusLabel.Text = running ? "网站运行中" : "网站已关闭";
+        _statusLabel.ForeColor = running ? Color.FromArgb(13, 143, 134) : Color.FromArgb(190, 91, 65);
+        _toggleButton.Text = running ? "关闭网站" : "启动网站";
+        _openButton.Enabled = running;
+        _detailLabel.Text = running ? $"服务地址 http://127.0.0.1:{WebsitePort}　　可通过“打开网页”访问" : "点击“启动网站”即可启动本机服务";
+    }
+
+    private void ApplyScheduleAndRefresh()
+    {
+        if (_settings.ScheduleEnabled)
+        {
+            var shouldRun = ShouldRunNow(DateTime.Now);
+            if (shouldRun && !IsWebsiteRunning()) StartWebsite(_settings.OpenBrowserOnStart);
+            if (!shouldRun && IsWebsiteRunning()) StopWebsite();
+        }
+        RefreshStatus();
+    }
+
+    private bool ShouldRunNow(DateTime now)
+    {
+        var start = ParseTime(_settings.StartTime, new TimeSpan(8, 0, 0));
+        var stop = ParseTime(_settings.StopTime, new TimeSpan(18, 0, 0));
+        var current = now.TimeOfDay;
+        return start < stop ? current >= start && current < stop : current >= start || current < stop;
+    }
+
+    private static TimeSpan ParseTime(string value, TimeSpan fallback)
+    {
+        return TimeSpan.TryParse(value, out var result) ? result : fallback;
+    }
+
+    private void OpenWebsite()
+    {
+        if (!IsWebsiteRunning())
+        {
+            AppendLog("网站尚未运行，请先启动网站。");
+            return;
+        }
+        Process.Start(new ProcessStartInfo("http://127.0.0.1:5000") { UseShellExecute = true });
+    }
+
+    private string? FindProjectRoot()
+    {
+        var candidates = new List<string>();
+        var current = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var index = 0; current is not null && index < 6; index++, current = current.Parent) candidates.Add(current.FullName);
+        candidates.Add(Environment.CurrentDirectory);
+        foreach (var candidate in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (File.Exists(Path.Combine(candidate, "backend", "src", "server.js")) && File.Exists(Path.Combine(candidate, "frontend", "index.html"))) return candidate;
+        }
+        return null;
+    }
+
+    private static string? FindNodeExecutable(string projectRoot)
+    {
+        var configured = Environment.GetEnvironmentVariable("COMPANY_WEB_NODE");
+        var candidates = new[] { configured, Path.Combine(AppContext.BaseDirectory, "node.exe"), Path.Combine(projectRoot, "node.exe"), "node.exe" };
+        foreach (var candidate in candidates.Where(value => !string.IsNullOrWhiteSpace(value)))
+        {
+            try
+            {
+                if (candidate == "node.exe") return candidate;
+                if (File.Exists(candidate)) return candidate;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    private void ShowStartError(string message)
+    {
+        AppendLog(message);
+        MessageBox.Show(this, message, "无法启动网站", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        RefreshStatus();
+    }
+
+    private void AppendLog(string message)
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke(() => AppendLog(message)); } catch { }
+            return;
+        }
+        _logBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+        _logBox.SelectionStart = _logBox.TextLength;
+        _logBox.ScrollToCaret();
+    }
+
+    private void OnFormClosing(object? sender, FormClosingEventArgs e)
+    {
+        _timer.Stop();
+        if (_backendProcess is not null && !_backendProcess.HasExited)
+        {
+            AppendLog("控制面板已关闭，网站服务继续运行。再次打开控制台可继续管理。");
+            _backendProcess = null;
+        }
+    }
+}

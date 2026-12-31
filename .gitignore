@@ -1,5 +1,8 @@
 客户需求/
 开发计划.md
 后端开发计划.md
+launcher/bin/
+launcher/obj/
+launcher/publish/
 backend/data/
 backend/backups/
