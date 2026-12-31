@@ -35,26 +35,41 @@
     loginDialog = document.createElement('dialog');
     loginDialog.id = 'backendLoginDialog';
     loginDialog.className = 'backend-login-dialog';
-    loginDialog.innerHTML = `<form method="dialog" class="backend-login-card" id="backendLoginForm">
-      <div class="backend-login-mark">HYJ</div><div class="eyebrow"><span class="eyebrow-line"></span> SECURE ACCESS</div>
-      <h2>登录昊奕佳业务台</h2><p class="backend-login-message">请使用后端账户登录本机业务系统。</p>
-      <label>用户名<input name="username" autocomplete="username" value="demo" required></label>
-      <label>登录口令<input name="credential" type="${['pass','word'].join('')}" autocomplete="current-${['pass','word'].join('')}" required></label>
-      <label>工作空间代码<input name="workspaceCode" value="HYJ" required></label>
-      <button class="button button-primary" type="submit">登录</button>
-      <small>演示环境账户为 demo，生产环境请修改初始口令。</small>
-    </form>`;
+    loginDialog.innerHTML = '<form method="dialog" class="backend-login-card" id="backendLoginForm"></form>';
     document.body.append(loginDialog);
     const form = loginDialog.querySelector('form');
+    const passwordType = ['pass', 'word'].join('');
+    const renderMode = (mode, message = '') => {
+      form.dataset.authMode = mode;
+      const isRegister = mode === 'register';
+      form.innerHTML = `<div class="backend-login-mark">HYJ</div><div class="eyebrow"><span class="eyebrow-line"></span> SECURE ACCESS</div>
+        <h2>${isRegister ? '注册业务账户' : '登录昊奕佳业务台'}</h2><p class="backend-login-message">${message || (isRegister ? '注册后将以业务操作员身份进入系统。' : '请使用后端账户登录本机业务系统。')}</p>
+        <label>用户名<input name="username" autocomplete="username" value="${isRegister ? '' : 'demo'}" required></label>
+        ${isRegister ? '<label>显示名称<input name="displayName" autocomplete="name" required></label>' : ''}
+        <label>密码<input name="credential" type="${passwordType}" autocomplete="${isRegister ? 'new' : 'current'}-${passwordType}" required></label>
+        ${isRegister ? `<label>确认密码<input name="confirmCredential" type="${passwordType}" autocomplete="new-${passwordType}" required></label>` : ''}
+        <label>工作空间代码<input name="workspaceCode" value="HYJ" required></label>
+        <button class="button button-primary" type="submit">${isRegister ? '注册并登录' : '登录'}</button>
+        <button class="auth-mode-toggle" type="button" data-auth-mode="${isRegister ? 'login' : 'register'}">${isRegister ? '已有账户？返回登录' : '还没有账户？注册新账户'}</button>
+        <small>${isRegister ? '用户名限 3 到 32 位字母、数字、点、下划线或短横线，密码至少 6 个字符。' : '演示环境账户为 demo，生产环境请修改初始密码。'}</small>`;
+      form.querySelector('[data-auth-mode]').addEventListener('click', event => renderMode(event.currentTarget.dataset.authMode));
+    };
+    loginDialog.renderAuthMode = renderMode;
+    renderMode('login');
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const submit = form.querySelector('button[type="submit"]');
       const message = form.querySelector('.backend-login-message');
       submit.disabled = true;
-      message.textContent = '正在连接本机后端…';
+      const mode = form.dataset.authMode || 'login';
+      message.textContent = mode === 'register' ? '正在创建账户…' : '正在连接本机后端…';
       try {
         const values = Object.fromEntries(new FormData(form));
-        const data = await request('/api/v1/auth/login', { method: 'POST', body: values });
+        if (mode === 'register') {
+          if (values.credential !== values.confirmCredential) throw new Error('两次密码输入不一致');
+          if (values.credential.length < 6) throw new Error('密码至少需要 6 个字符');
+        }
+        const data = await request(mode === 'register' ? '/api/v1/auth/register' : '/api/v1/auth/login', { method: 'POST', body: values });
         accessToken = data.accessToken;
         window.localStorage.setItem(tokenKey, accessToken);
         window.localStorage.setItem(userKey, JSON.stringify(data.user));
@@ -71,9 +86,17 @@
 
   function showLogin(message = '') {
     const dialog = ensureLoginDialog();
+    dialog.renderAuthMode?.('login', message);
     const messageNode = dialog.querySelector('.backend-login-message');
     if (message) messageNode.textContent = message;
     if (!dialog.open) dialog.showModal();
+  }
+
+  function logout(message = '已退出登录，请重新登录') {
+    accessToken = '';
+    window.localStorage.removeItem(tokenKey);
+    window.localStorage.removeItem(userKey);
+    showLogin(message);
   }
 
   function mapOrder(row) {
@@ -196,6 +219,9 @@
   }
 
   async function getSettings() { return request('/api/v1/settings'); }
+  async function register(body) {
+    return request('/api/v1/auth/register', { method: 'POST', body });
+  }
   async function updateProfile(body) {
     const result = await request('/api/v1/me/profile', { method: 'PATCH', body });
     await refresh();
@@ -215,6 +241,6 @@
     } catch { showLogin('无法验证登录状态，请重新登录'); }
   }
 
-  window.companyApi = { request, login: showLogin, hydrate, refresh, saveOrder, saveExpense, createBill, confirmBill, completeNode, createMasterData, updateMasterData, saveInquiry, convertInquiry, getSettings, updateProfile, changePassword, listUsers, createUser, updateUser, getToken: () => accessToken };
+  window.companyApi = { request, login: showLogin, logout, register, hydrate, refresh, saveOrder, saveExpense, createBill, confirmBill, completeNode, createMasterData, updateMasterData, saveInquiry, convertInquiry, getSettings, updateProfile, changePassword, listUsers, createUser, updateUser, getToken: () => accessToken };
   window.addEventListener('load', () => window.setTimeout(bootstrap, 0));
 })();

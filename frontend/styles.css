@@ -327,6 +327,8 @@ h1 { color: var(--navy-900); font-size: clamp(24px, 2.4vw, 31px); font-weight: 7
 .backend-login-card input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #d6e0e8; border-radius: 8px; font: inherit; }
 .backend-login-card input:focus { outline: 2px solid rgba(13, 143, 134, .2); border-color: #0d8f86; }
 .backend-login-card small { color: #8494a2; line-height: 1.5; }
+.auth-mode-toggle { justify-self: start; padding: 0; color: #0d8f86; font-size: 12px; background: transparent; }
+.auth-mode-toggle:hover { color: #086960; text-decoration: underline; }
 
 .global-search-dialog { width: min(650px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 14px; background: transparent; box-shadow: 0 24px 80px rgba(20, 48, 76, .24); }
 .global-search-dialog::backdrop { background: rgba(13, 35, 56, .5); backdrop-filter: blur(4px); }

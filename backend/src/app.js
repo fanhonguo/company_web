@@ -88,6 +88,22 @@ function userView(user) {
   return { id: user.id, username: user.username, displayName: user.display_name, role: user.role, workspaceId: user.workspace_id };
 }
 
+function registerUser(db, body, workspaceCode) {
+  const username = text(body.username);
+  const displayName = text(body.displayName || body.username);
+  const credential = text(body.credential || body[passwordKey]);
+  const workspace = getWorkspace(db, text(body.workspaceCode) || workspaceCode);
+  if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username)) throw new ApiError(400, 'VALIDATION_ERROR', '用户名需要使用 3 到 32 位字母、数字或 ._-');
+  if (!displayName) throw new ApiError(400, 'VALIDATION_ERROR', '显示名称不能为空');
+  if (credential.length < 6) throw new ApiError(400, 'VALIDATION_ERROR', '密码至少需要 6 个字符');
+  const existing = db.prepare('SELECT id FROM users WHERE workspace_id = ? AND username = ?').get(workspace.id, username);
+  if (existing) throw new ApiError(409, 'USERNAME_EXISTS', '用户名已存在，请更换后重试');
+  const createdAt = now();
+  const result = db.prepare('INSERT INTO users(workspace_id, username, display_name, role, credential_hash, active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)').run(workspace.id, username, displayName, 'operator', hashPassword(credential), createdAt);
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(result.lastInsertRowid));
+  return { user, workspace };
+}
+
 function requireRole(session, roles) {
   if (!roles.includes(session.user.role)) throw new ApiError(403, 'FORBIDDEN', '当前账户没有执行此操作的权限');
 }
@@ -110,8 +126,8 @@ function patchProfile(db, session, body) {
 function changePassword(db, session, body) {
   const currentCredential = text(body.currentCredential || body.currentPassword);
   const newCredential = text(body.newCredential || body.newPassword);
-  if (!verifyPassword(currentCredential, session.user.credential_hash)) throw new ApiError(401, 'INVALID_CREDENTIALS', '当前口令不正确');
-  if (newCredential.length < 6) throw new ApiError(400, 'VALIDATION_ERROR', '新口令至少需要 6 个字符');
+  if (!verifyPassword(currentCredential, session.user.credential_hash)) throw new ApiError(401, 'INVALID_CREDENTIALS', '当前密码不正确');
+  if (newCredential.length < 6) throw new ApiError(400, 'VALIDATION_ERROR', '新密码至少需要 6 个字符');
   const credentialHash = hashPassword(newCredential);
   db.prepare('UPDATE users SET credential_hash = ? WHERE id = ? AND workspace_id = ?').run(credentialHash, session.user.id, session.workspaceId);
   session.user.credential_hash = credentialHash;
@@ -131,7 +147,7 @@ function createUser(db, session, body) {
   const credential = text(body.credential);
   const role = text(body.role) || 'operator';
   if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username)) throw new ApiError(400, 'VALIDATION_ERROR', '用户名需要使用 3 到 32 位字母、数字或 ._-');
-  if (credential.length < 6) throw new ApiError(400, 'VALIDATION_ERROR', '登录口令至少需要 6 个字符');
+  if (credential.length < 6) throw new ApiError(400, 'VALIDATION_ERROR', '登录密码至少需要 6 个字符');
   if (!['admin', 'operator', 'viewer'].includes(role)) throw new ApiError(400, 'VALIDATION_ERROR', '用户角色无效');
   const createdAt = now();
   const result = db.prepare('INSERT INTO users(workspace_id, username, display_name, role, credential_hash, active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)').run(session.workspaceId, username, displayName, role, hashPassword(credential), createdAt);
@@ -151,7 +167,7 @@ function patchUser(db, session, id, body) {
   if (!['admin', 'operator', 'viewer'].includes(role)) throw new ApiError(400, 'VALIDATION_ERROR', '用户角色无效');
   const active = body.active === undefined ? existing.active : (body.active === false || body.active === 0 || body.active === '0' ? 0 : 1);
   const credential = text(body.credential);
-  if (credential && credential.length < 6) throw new ApiError(400, 'VALIDATION_ERROR', '登录口令至少需要 6 个字符');
+  if (credential && credential.length < 6) throw new ApiError(400, 'VALIDATION_ERROR', '登录密码至少需要 6 个字符');
   const hash = credential ? hashPassword(credential) : existing.credential_hash;
   db.prepare('UPDATE users SET display_name = ?, role = ?, active = ?, credential_hash = ? WHERE id = ? AND workspace_id = ?').run(displayName, role, active, hash, id, session.workspaceId);
   if (id === session.user.id) session.user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
@@ -394,9 +410,18 @@ function createApp({ db, workspaceCode = 'HYJ', tokenTtlMs = 8 * 60 * 60 * 1000 
       const url = new URL(request.path || '/', 'http://backend.local'); const parts = url.pathname.split('/').filter(Boolean); const method = request.method.toUpperCase();
       if (method === 'OPTIONS') return { status: 204, body: null };
       if (method === 'GET' && url.pathname === '/api/v1/health') return ok({ status: 'ok', service: 'company-web-backend', time: now() });
+      if (method === 'POST' && url.pathname === '/api/v1/auth/register') {
+        const body = request.body || {};
+        const { user, workspace } = registerUser(db, body, workspaceCode);
+        const token = createToken();
+        const session = { token, user, workspaceId: workspace.id, expiresAt: Date.now() + tokenTtlMs };
+        sessions.set(token, session);
+        audit(db, session, 'register', 'user', user.id, { username: user.username });
+        return created({ accessToken: token, expiresAt: new Date(session.expiresAt).toISOString(), user: userView(user), workspace: { id: workspace.id, code: workspace.code, name: workspace.name } });
+      }
       if (method === 'POST' && url.pathname === '/api/v1/auth/login') {
         const body = request.body || {}; const credential = body.credential ?? body[passwordKey]; const username = text(body.username); const workspace = getWorkspace(db, text(body.workspaceCode) || workspaceCode); const user = db.prepare('SELECT * FROM users WHERE workspace_id = ? AND username = ? AND active = 1').get(workspace.id, username);
-        if (!user || !verifyPassword(credential || '', user.credential_hash)) throw new ApiError(401, 'INVALID_CREDENTIALS', '用户名或登录口令错误');
+        if (!user || !verifyPassword(credential || '', user.credential_hash)) throw new ApiError(401, 'INVALID_CREDENTIALS', '用户名或密码错误');
         const token = createToken(); const session = { token, user, workspaceId: workspace.id, expiresAt: Date.now() + tokenTtlMs }; sessions.set(token, session); return ok({ accessToken: token, expiresAt: new Date(session.expiresAt).toISOString(), user: userView(user), workspace: { id: workspace.id, code: workspace.code, name: workspace.name } });
       }
       const session = authSession(db, sessions, request);

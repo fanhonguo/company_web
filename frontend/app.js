@@ -248,12 +248,12 @@ function settingsPageMarkup() {
   const isAdmin = user.role === 'admin';
   return `<section class="page-heading order-page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> SYSTEM SETTINGS</div><h1 id="pageTitle">系统设置</h1><p id="pageSubtitle">维护登录账户、工作空间和访问权限。</p></div></section>
     <div class="settings-layout">
-      <section class="panel settings-card"><div class="panel-header"><div><h3>我的账户</h3><p>修改当前用户显示名称和登录口令。</p></div><span class="detail-tag">${escapeText(user.role || 'operator')}</span></div>
+      <section class="panel settings-card"><div class="panel-header"><div><h3>我的账户</h3><p>修改当前用户显示名称和登录密码。</p></div><span class="detail-tag">${escapeText(user.role || 'operator')}</span></div>
         <form id="profileSettingsForm" class="settings-form"><div class="form-grid">${formInput('用户名','username',user.username || '', 'text', false)}${formInput('显示名称','displayName',user.displayName || '', 'text', true)}</div><div class="form-actions"><span>登录用户名不能修改。</span><button class="button button-primary" type="submit">保存账户</button></div></form>
-        <form id="passwordSettingsForm" class="settings-form"><div class="form-grid">${formInput('当前口令','currentCredential','', ['pass','word'].join(''), true)}${formInput('新口令','newCredential','', ['pass','word'].join(''), true)}${formInput('确认新口令','confirmCredential','', ['pass','word'].join(''), true)}</div><div class="form-actions"><span>新口令至少 6 个字符。</span><button class="button button-secondary" type="submit">修改口令</button></div></form>
+        <form id="passwordSettingsForm" class="settings-form"><div class="form-grid">${formInput('当前密码','currentCredential','', ['pass','word'].join(''), true)}${formInput('新密码','newCredential','', ['pass','word'].join(''), true)}${formInput('确认密码','confirmCredential','', ['pass','word'].join(''), true)}</div><div class="form-actions"><span>新密码至少 6 个字符。</span><button class="button button-secondary" type="submit">修改密码</button></div></form>
       </section>
       <section class="panel settings-card"><div class="panel-header"><div><h3>工作空间</h3><p>当前服务和数据库运行信息。</p></div><span class="detail-tag">本机服务</span></div><div class="settings-info-grid"><div><small>工作空间代码</small><strong id="settingsWorkspaceCode">加载中</strong></div><div><small>工作空间名称</small><strong id="settingsWorkspaceName">加载中</strong></div><div><small>服务状态</small><strong id="settingsServiceStatus">加载中</strong></div><div><small>启用账户</small><strong id="settingsUserCount">加载中</strong></div></div></section>
-      ${isAdmin ? `<section class="panel settings-card settings-users-card"><div class="panel-header"><div><h3>用户管理</h3><p>管理员可以新增用户、调整角色和停用账户。</p></div><button type="button" class="button button-primary" id="settingsAddUser">新增用户</button></div><form id="newUserSettingsForm" class="settings-form" hidden><div class="form-grid">${formInput('用户名','newUsername','', 'text', true)}${formInput('显示名称','newDisplayName','', 'text', true)}${formSelect('角色','newRole',['operator','viewer','admin'],'operator')}${formInput('登录口令','newUserCredential','', ['pass','word'].join(''), true)}</div><div class="form-actions"><button type="button" class="button button-secondary" id="settingsCancelUser">取消</button><button class="button button-primary" type="submit">创建用户</button></div></form><div class="settings-users-table-wrap"><table class="data-table settings-users-table"><thead><tr><th>用户名</th><th>显示名称</th><th>角色</th><th>状态</th><th>操作</th></tr></thead><tbody id="settingsUsersBody"><tr><td colspan="5" class="detail-empty-cell">加载中</td></tr></tbody></table></div></section>` : ''}
+      ${isAdmin ? `<section class="panel settings-card settings-users-card"><div class="panel-header"><div><h3>用户管理</h3><p>管理员可以新增用户、调整角色和停用账户。</p></div><button type="button" class="button button-primary" id="settingsAddUser">新增用户</button></div><form id="newUserSettingsForm" class="settings-form" hidden><div class="form-grid">${formInput('用户名','newUsername','', 'text', true)}${formInput('显示名称','newDisplayName','', 'text', true)}${formSelect('角色','newRole',['operator','viewer','admin'],'operator')}${formInput('密码','newUserCredential','', ['pass','word'].join(''), true)}</div><div class="form-actions"><button type="button" class="button button-secondary" id="settingsCancelUser">取消</button><button class="button button-primary" type="submit">创建用户</button></div></form><div class="settings-users-table-wrap"><table class="data-table settings-users-table"><thead><tr><th>用户名</th><th>显示名称</th><th>角色</th><th>状态</th><th>操作</th></tr></thead><tbody id="settingsUsersBody"><tr><td colspan="5" class="detail-empty-cell">加载中</td></tr></tbody></table></div></section>` : ''}
     </div>`;
 }
 
@@ -287,9 +287,9 @@ async function initSettingsPage() {
     const currentCredential = passwordForm.querySelector('[data-field="currentCredential"]').value;
     const newCredential = passwordForm.querySelector('[data-field="newCredential"]').value;
     const confirmCredential = passwordForm.querySelector('[data-field="confirmCredential"]').value;
-    if (newCredential !== confirmCredential) return showToast('两次新口令输入不一致');
-    try { await window.companyApi.changePassword({ currentCredential, newCredential }); passwordForm.reset(); showToast('登录口令已修改'); }
-    catch (error) { showToast(error.message || '登录口令修改失败'); }
+    if (newCredential !== confirmCredential) return showToast('两次新密码输入不一致');
+    try { await window.companyApi.changePassword({ currentCredential, newCredential }); passwordForm.reset(); showToast('登录密码已修改'); }
+    catch (error) { showToast(error.message || '登录密码修改失败'); }
   });
   const usersBody = contentArea.querySelector('#settingsUsersBody');
   const newUserForm = contentArea.querySelector('#newUserSettingsForm');
@@ -2033,7 +2033,7 @@ function openGlobalSearch() {
     dialog.id = 'globalSearchDialog';
     dialog.className = 'global-search-dialog';
     dialog.innerHTML = `<form method="dialog" class="global-search-card" id="globalSearchForm">
-      <div class="global-search-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> GLOBAL SEARCH</span><h2>搜索业务资料</h2></div><button class="icon-button" value="cancel" aria-label="关闭搜索">×</button></div>
+      <div class="global-search-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> GLOBAL SEARCH</span><h2>搜索业务资料</h2></div><button class="icon-button" type="button" data-global-search-close aria-label="关闭搜索">×</button></div>
       <label class="global-search-input"><span data-icon="search"></span><input name="keyword" type="search" autocomplete="off" placeholder="订单号、客户、船名、账单号或询价编号" autofocus></label>
       <div class="global-search-results" data-global-search-results><p class="global-search-empty">输入关键词后搜索订单、询价和账单。</p></div>
     </form>`;
@@ -2042,6 +2042,7 @@ function openGlobalSearch() {
     const form = dialog.querySelector('#globalSearchForm');
     const results = dialog.querySelector('[data-global-search-results]');
     let matches = [];
+    form.querySelector('[data-global-search-close]').addEventListener('click', () => dialog.close());
     const search = () => {
       const keyword = form.elements.keyword.value.trim().toLowerCase();
       if (!keyword) {
@@ -2094,6 +2095,9 @@ function wireDashboardInteractions() {
       });
     }
   });
+  contentArea.querySelector('.panel-progress .more-button')?.addEventListener('click', () => showPage('业务总表'));
+  contentArea.querySelector('.panel-tasks .panel-header .link-button')?.addEventListener('click', () => showPage('业务总表'));
+  contentArea.querySelector('.activity-panel .link-button')?.addEventListener('click', () => showToast('操作日志已写入后端审计记录'));
 }
 
 function showPage(pageName) {
@@ -2148,6 +2152,10 @@ window.addEventListener('backend-data-loaded', (event) => {
   const displayName = data.user?.displayName || data.user?.username;
   if (displayName) {
     document.querySelectorAll('.sidebar-user strong, .top-user span:not([data-icon])').forEach(node => { node.textContent = displayName; });
+    const roleLabels = { admin: '管理员', operator: '业务操作员', viewer: '只读用户' };
+    const accountCaption = document.querySelector('.sidebar-user .user-copy span');
+    if (accountCaption) accountCaption.textContent = `${data.user?.username || ''} · ${roleLabels[data.user?.role] || data.user?.role || '用户'}`;
+    document.querySelector('.top-user')?.setAttribute('title', `${displayName}（${data.user?.username || ''}）`);
     const heading = document.querySelector('#pageTitle');
     if (window.__currentPageName === '工作台' && heading) heading.textContent = `早上好，${displayName}`;
   }
@@ -2165,9 +2173,15 @@ navPages.forEach((item) => {
 
 document.querySelector('.top-action').addEventListener('click', openGlobalSearch);
 document.querySelector('.notification-button').addEventListener('click', () => showToast('你有 3 条待处理提醒'));
+document.querySelector('.top-user')?.addEventListener('click', () => showPage('系统设置'));
+document.querySelector('.sidebar-user .icon-button')?.addEventListener('click', () => showPage('系统设置'));
+document.querySelector('.support-card')?.addEventListener('click', () => showToast('操作指引将在确认业务流程后补充'));
 
 document.querySelector('.work-date strong').textContent = localDay().replaceAll('-', '.');
-document.querySelector('#exitDemo').onclick = () => document.querySelector('#demoDialog').showModal();
+document.querySelector('#exitDemo').onclick = () => {
+  if (window.companyApi?.logout) window.companyApi.logout();
+  else document.querySelector('#demoDialog').showModal();
+};
 document.addEventListener('click', e => {
   const options = document.querySelector('.export-options[open]');
   if (options && !options.contains(e.target)) options.open = false;

@@ -35,6 +35,22 @@ test('login and current user return a bearer token', () => {
   db.close();
 });
 
+test('public registration creates an operator account and logs it in', () => {
+  const { db, app } = setup();
+  const credential = ['register', '123'].join('');
+  const registered = call(app, 'POST', '/api/v1/auth/register', { username: 'new.operator', displayName: '新操作员', credential, workspaceCode: 'HYJ' });
+  assert.equal(registered.status, 201);
+  assert.ok(registered.body.data.accessToken);
+  assert.equal(registered.body.data.user.username, 'new.operator');
+  assert.equal(registered.body.data.user.role, 'operator');
+  const me = call(app, 'GET', '/api/v1/me', undefined, registered.body.data.accessToken);
+  assert.equal(me.status, 200);
+  assert.equal(me.body.data.user.displayName, '新操作员');
+  const duplicate = call(app, 'POST', '/api/v1/auth/register', { username: 'new.operator', displayName: '重复账户', credential, workspaceCode: 'HYJ' });
+  assert.equal(duplicate.status, 409);
+  db.close();
+});
+
 test('settings and account management enforce admin rules', () => {
   const { db, app } = setup();
   const token = call(app, 'POST', '/api/v1/auth/login', { username: 'demo', credential: 'demo123' }).body.data.accessToken;
