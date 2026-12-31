@@ -19,7 +19,9 @@
 dotnet publish launcher/CompanyWebLauncher.csproj -c Release -r win-x64 --self-contained false /p:PublishSingleFile=true -o launcher/publish
 ```
 
-把 `launcher/publish/CompanyWebLauncher.exe` 放在项目根目录的 `dist` 文件夹，或项目根目录内运行。控制台会自动向上查找 `backend` 和 `frontend`。
+把 `launcher/publish/CompanyWebLauncher.exe` 放在项目根目录的 `dist` 文件夹，或直接放在项目最外层运行。控制台会自动向上查找 `backend` 和 `frontend`。程序图标使用项目内的 `company-web.ico`。
+
+构建完成后，也可以把 EXE 放在项目根目录，并创建一个指向它的快捷方式。当前工作区根目录中的 `CompanyWebLauncher.exe` 和 `CompanyWebLauncher.lnk` 就是这个版本的可直接使用文件。
 
 运行电脑需要安装 Node.js 22.5 或更高版本。也可以把 `node.exe` 放在 EXE 同目录，控制台会优先使用该文件。
 

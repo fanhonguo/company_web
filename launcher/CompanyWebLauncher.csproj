@@ -8,5 +8,6 @@
     <AssemblyName>CompanyWebLauncher</AssemblyName>
     <RootNamespace>CompanyWebLauncher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>company-web.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>

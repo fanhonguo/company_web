@@ -65,10 +65,12 @@ internal sealed class LauncherForm : Form
         _pidFile = Path.Combine(_settingsDirectory, "backend.pid");
         Text = AppTitle;
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(620, 560);
-        Size = new Size(680, 650);
+        MinimumSize = new Size(640, 580);
+        Size = new Size(720, 660);
+        AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Microsoft YaHei UI", 9F);
         BackColor = Color.FromArgb(246, 249, 251);
+        try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         FormClosing += OnFormClosing;
         Shown += OnShown;
         _timer.Tick += (_, _) => ApplyScheduleAndRefresh();
@@ -87,38 +89,58 @@ internal sealed class LauncherForm : Form
         };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 188));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 204));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
         Controls.Add(root);
 
-        var header = new Panel { Dock = DockStyle.Fill };
-        var title = new Label { Text = AppTitle, Font = new Font(Font.FontFamily, 17F, FontStyle.Bold), ForeColor = Color.FromArgb(21, 53, 78), AutoSize = true, Location = new Point(0, 4) };
-        var subtitle = new Label { Text = "管理本机网站服务、开机启动和自动启停", ForeColor = Color.FromArgb(105, 122, 137), AutoSize = true, Location = new Point(2, 39) };
-        header.Controls.Add(title);
-        header.Controls.Add(subtitle);
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0) };
+        header.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        header.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var title = new Label { Text = AppTitle, Font = new Font(Font.FontFamily, 17F, FontStyle.Bold), ForeColor = Color.FromArgb(21, 53, 78), Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0) };
+        var subtitle = new Label { Text = "管理本机网站服务、开机启动和自动启停", ForeColor = Color.FromArgb(105, 122, 137), Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(2, 0, 0, 0) };
+        header.Controls.Add(title, 0, 0);
+        header.Controls.Add(subtitle, 0, 1);
         root.Controls.Add(header, 0, 0);
 
-        var statusPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(18, 12, 18, 12) };
-        _statusLabel = new Label { Text = "正在检查网站状态…", Font = new Font(Font.FontFamily, 12F, FontStyle.Bold), ForeColor = Color.FromArgb(13, 143, 134), AutoSize = true, Location = new Point(18, 12) };
-        _detailLabel = new Label { Text = "", ForeColor = Color.FromArgb(105, 122, 137), AutoSize = true, Location = new Point(18, 43) };
-        statusPanel.Controls.Add(_statusLabel);
-        statusPanel.Controls.Add(_detailLabel);
+        var statusPanel = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(18, 10, 18, 8), ColumnCount = 1, RowCount = 2 };
+        statusPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        statusPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _statusLabel = new Label { Text = "正在检查网站状态…", Font = new Font(Font.FontFamily, 12F, FontStyle.Bold), ForeColor = Color.FromArgb(13, 143, 134), Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0) };
+        _detailLabel = new Label { Text = "", ForeColor = Color.FromArgb(105, 122, 137), Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0) };
+        statusPanel.Controls.Add(_statusLabel, 0, 0);
+        statusPanel.Controls.Add(_detailLabel, 0, 1);
         root.Controls.Add(statusPanel, 0, 1);
 
-        var settingsPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(18, 12, 18, 12) };
-        var settingsTitle = new Label { Text = "运行设置", Font = new Font(Font.FontFamily, 11F, FontStyle.Bold), ForeColor = Color.FromArgb(21, 53, 78), AutoSize = true, Location = new Point(18, 10) };
-        settingsPanel.Controls.Add(settingsTitle);
-        _startupCheckBox = new CheckBox { Text = "登录 Windows 时启动控制面板", AutoSize = true, Location = new Point(20, 43) };
-        _autoStartCheckBox = new CheckBox { Text = "控制面板启动后自动启动网站", AutoSize = true, Location = new Point(280, 43) };
-        _browserCheckBox = new CheckBox { Text = "自动启动网站后打开浏览器", AutoSize = true, Location = new Point(20, 75) };
-        _scheduleCheckBox = new CheckBox { Text = "启用每日自动启停", AutoSize = true, Location = new Point(280, 75) };
-        _startPicker = CreateTimePicker(430, 105);
-        _stopPicker = CreateTimePicker(555, 105);
-        var startLabel = new Label { Text = "开始", AutoSize = true, Location = new Point(280, 108), ForeColor = Color.FromArgb(105, 122, 137) };
-        var stopLabel = new Label { Text = "关闭", AutoSize = true, Location = new Point(485, 108), ForeColor = Color.FromArgb(105, 122, 137) };
-        settingsPanel.Controls.AddRange([_startupCheckBox, _autoStartCheckBox, _browserCheckBox, _scheduleCheckBox, startLabel, _startPicker, stopLabel, _stopPicker]);
+        var settingsPanel = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(18, 10, 18, 10), ColumnCount = 2, RowCount = 4 };
+        settingsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        settingsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        settingsPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        settingsPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        settingsPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        settingsPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var settingsTitle = new Label { Text = "运行设置", Font = new Font(Font.FontFamily, 11F, FontStyle.Bold), ForeColor = Color.FromArgb(21, 53, 78), Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0) };
+        settingsPanel.Controls.Add(settingsTitle, 0, 0);
+        settingsPanel.SetColumnSpan(settingsTitle, 2);
+        _startupCheckBox = new CheckBox { Text = "登录 Windows 时启动控制面板", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 8, 0) };
+        _autoStartCheckBox = new CheckBox { Text = "控制面板启动后自动启动网站", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0) };
+        _browserCheckBox = new CheckBox { Text = "自动启动网站后打开浏览器", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 8, 0) };
+        _scheduleCheckBox = new CheckBox { Text = "启用每日自动启停", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0) };
+        settingsPanel.Controls.Add(_startupCheckBox, 0, 1);
+        settingsPanel.Controls.Add(_autoStartCheckBox, 1, 1);
+        settingsPanel.Controls.Add(_browserCheckBox, 0, 2);
+        settingsPanel.Controls.Add(_scheduleCheckBox, 1, 2);
+        _startPicker = CreateTimePicker();
+        _stopPicker = CreateTimePicker();
+        var scheduleRow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(0), Padding = new Padding(0, 3, 0, 0) };
+        scheduleRow.Controls.Add(new Label { Text = "时间段", AutoSize = true, ForeColor = Color.FromArgb(105, 122, 137), Margin = new Padding(0, 6, 12, 0) });
+        scheduleRow.Controls.Add(new Label { Text = "开始", AutoSize = true, ForeColor = Color.FromArgb(105, 122, 137), Margin = new Padding(0, 6, 6, 0) });
+        scheduleRow.Controls.Add(_startPicker);
+        scheduleRow.Controls.Add(new Label { Text = "关闭", AutoSize = true, ForeColor = Color.FromArgb(105, 122, 137), Margin = new Padding(10, 6, 6, 0) });
+        scheduleRow.Controls.Add(_stopPicker);
+        settingsPanel.Controls.Add(scheduleRow, 0, 3);
+        settingsPanel.SetColumnSpan(scheduleRow, 2);
         root.Controls.Add(settingsPanel, 0, 2);
 
         var actionPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0, 12, 0, 0) };
@@ -133,15 +155,15 @@ internal sealed class LauncherForm : Form
         actionPanel.Controls.AddRange([_toggleButton, _openButton, saveButton, refreshButton]);
         root.Controls.Add(actionPanel, 0, 3);
 
-        _logBox = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.White, ForeColor = Color.FromArgb(74, 92, 108), BorderStyle = BorderStyle.FixedSingle }; 
+        _logBox = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Color.White, ForeColor = Color.FromArgb(74, 92, 108), BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0) };
         root.Controls.Add(_logBox, 0, 4);
-        var footer = new Label { Text = "网站地址：http://127.0.0.1:5000　　配置文件保存在当前 Windows 用户目录", ForeColor = Color.FromArgb(120, 135, 147), AutoSize = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        var footer = new Label { Text = "网站地址：http://127.0.0.1:5000　　配置文件保存在当前 Windows 用户目录", ForeColor = Color.FromArgb(120, 135, 147), AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0) };
         root.Controls.Add(footer, 0, 5);
     }
 
-    private DateTimePicker CreateTimePicker(int x, int y)
+    private DateTimePicker CreateTimePicker()
     {
-        return new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 82, Location = new Point(x, y) };
+        return new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 86, Height = 27, Margin = new Padding(0, 1, 0, 0) };
     }
 
     private static Button MakeButton(string text, int width, bool primary)
