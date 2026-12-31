@@ -327,3 +327,22 @@ h1 { color: var(--navy-900); font-size: clamp(24px, 2.4vw, 31px); font-weight: 7
 .backend-login-card input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #d6e0e8; border-radius: 8px; font: inherit; }
 .backend-login-card input:focus { outline: 2px solid rgba(13, 143, 134, .2); border-color: #0d8f86; }
 .backend-login-card small { color: #8494a2; line-height: 1.5; }
+
+.global-search-dialog { width: min(650px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 14px; background: transparent; box-shadow: 0 24px 80px rgba(20, 48, 76, .24); }
+.global-search-dialog::backdrop { background: rgba(13, 35, 56, .5); backdrop-filter: blur(4px); }
+.global-search-card { display: grid; gap: 16px; padding: 24px; background: #fff; }
+.global-search-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.global-search-heading h2 { margin-top: 8px; color: var(--navy-900); font-size: 19px; }
+.global-search-input { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 12px; border: 1px solid #dce5ed; border-radius: 7px; color: #6f849a; background: #f9fbfc; }
+.global-search-input:focus-within { border-color: #69c9bc; box-shadow: 0 0 0 3px rgba(22, 183, 163, .1); background: #fff; }
+.global-search-input svg { width: 17px; flex: 0 0 17px; }
+.global-search-input input { width: 100%; min-width: 0; border: 0; outline: 0; color: #294e73; font-size: 12px; background: transparent; }
+.global-search-results { display: grid; gap: 6px; max-height: min(52vh, 420px); overflow: auto; }
+.global-search-empty { padding: 24px 8px; color: #95a3b1; font-size: 11px; text-align: center; }
+.global-search-result { display: grid; grid-template-columns: 54px minmax(0, 1fr) 16px; align-items: center; gap: 10px; width: 100%; padding: 10px 11px; border: 1px solid #edf1f4; border-radius: 7px; color: #52708e; text-align: left; background: #fff; }
+.global-search-result:hover { border-color: #b8e5dc; background: #f2fcfa; }
+.global-search-result-type { color: #0b8b7f; font-size: 10px; }
+.global-search-result strong, .global-search-result small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.global-search-result strong { color: #254b72; font-size: 12px; }
+.global-search-result small { margin-top: 4px; color: #8b9aaa; font-size: 10px; }
+.global-search-result svg { width: 14px; color: #8aa1b5; }

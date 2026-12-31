@@ -1634,7 +1634,18 @@ function initReconciliationPage() {
   document.querySelectorAll('[data-recon-tab]').forEach((button) => button.addEventListener('click', () => setTab(button.dataset.reconTab)));
   document.querySelector('#reconStatusFilter').addEventListener('change', (event) => { activeStatus = event.target.value; renderTable(); });
   document.querySelector('[data-recon-action="refresh"]').addEventListener('click', () => { renderTable(); renderDetail(); showToast('对账状态已刷新'); });
-  document.querySelector('[data-recon-action="export"]').addEventListener('click', () => showToast('财务数据导出将在下一步接入'));
+  document.querySelector('[data-recon-action="export"]').addEventListener('click', () => {
+    const rows = tabRows();
+    if (!rows.length) return showToast('当前页没有可导出的财务记录');
+    let headerDefs;
+    if (activeTab === '发票管理') headerDefs = [['id', '发票号'], ['bill', '账单号'], ['order', '托单号'], ['customer', '客户'], ['amount', '金额'], ['currency', '币种'], ['status', '状态'], ['issueDate', '开票日期'], ['confirmation', '确认状态']];
+    else if (activeTab === '销账记录') headerDefs = [['id', '记录号'], ['bill', '账单号'], ['order', '托单号'], ['type', '类型'], ['customer', '客户'], ['amount', '金额'], ['currency', '币种'], ['operator', '操作人'], ['date', '日期'], ['note', '备注']];
+    else headerDefs = [['bill', '账单号'], ['order', '托单号'], ['account', activeTab === '收款台账' || activeTab === '付款台账' ? '往来方' : '客户'], ['amount', '金额'], ['currency', '币种'], ['dueDate', '到期日'], ['status', '状态'], ['invoiceStatus', '发票状态']];
+    const csv = [headerDefs.map(([, label]) => label), ...rows.map(row => headerDefs.map(([key]) => row[key] ?? ''))]
+      .map(line => line.map(csvCell).join(',')).join('\r\n');
+    downloadTextFile(`财务数据-${activeTab}-${localDay()}.csv`, `\ufeff${csv}`, 'text/csv;charset=utf-8');
+    showToast(`${activeTab}数据已导出`);
+  });
   renderTable(); renderDetail();
 }
 
@@ -2015,6 +2026,57 @@ function showOrderDetail(number, returnPage = '订单管理') {
   initOrderDetail(row, returnPage);
 }
 
+function openGlobalSearch() {
+  let dialog = document.querySelector('#globalSearchDialog');
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'globalSearchDialog';
+    dialog.className = 'global-search-dialog';
+    dialog.innerHTML = `<form method="dialog" class="global-search-card" id="globalSearchForm">
+      <div class="global-search-heading"><div><span class="eyebrow"><span class="eyebrow-line"></span> GLOBAL SEARCH</span><h2>搜索业务资料</h2></div><button class="icon-button" value="cancel" aria-label="关闭搜索">×</button></div>
+      <label class="global-search-input"><span data-icon="search"></span><input name="keyword" type="search" autocomplete="off" placeholder="订单号、客户、船名、账单号或询价编号" autofocus></label>
+      <div class="global-search-results" data-global-search-results><p class="global-search-empty">输入关键词后搜索订单、询价和账单。</p></div>
+    </form>`;
+    document.body.append(dialog);
+    renderIcons(dialog);
+    const form = dialog.querySelector('#globalSearchForm');
+    const results = dialog.querySelector('[data-global-search-results]');
+    let matches = [];
+    const search = () => {
+      const keyword = form.elements.keyword.value.trim().toLowerCase();
+      if (!keyword) {
+        matches = [];
+        results.innerHTML = '<p class="global-search-empty">输入关键词后搜索订单、询价和账单。</p>';
+        return;
+      }
+      const add = (type, title, detail, values, open) => {
+        if (matchQuery(keyword, [title, detail, ...values])) matches.push({ type, title, detail, open });
+      };
+      orderRows.forEach(row => add('订单', row.number, `${row.customer || ''} · ${row.origin || ''} → ${row.destination || ''}`, Object.values(row), () => showOrderDetail(row.number)));
+      inquiryRows.forEach(row => add('询价', row.id, `${row.customer || ''} · ${row.origin || ''} → ${row.destination || ''}`, Object.values(row), () => showInquiryEditor(row)));
+      bills.forEach(row => add('账单', row.id, `${row.type || ''} · ${row.customer || ''} · ${row.order || ''}`, Object.values(row), () => showBillingPage(row.id)));
+      reconciliationRows.forEach(row => add('对账', row.bill, `${row.type || ''} · ${row.customer || ''} · ${row.order || ''}`, Object.values(row), () => showReconciliationPage()));
+      matches = matches.slice(0, 20);
+      results.innerHTML = matches.length ? matches.map((item, index) => `<button type="button" class="global-search-result" data-global-search-index="${index}"><span class="global-search-result-type">${item.type}</span><span><strong>${escapeText(item.title || '未编号')}</strong><small>${escapeText(item.detail || '')}</small></span><span data-icon="arrow-right"></span></button>`).join('') : '<p class="global-search-empty">没有找到匹配的业务资料。</p>';
+      renderIcons(results);
+    };
+    form.addEventListener('submit', event => { event.preventDefault(); search(); });
+    form.elements.keyword.addEventListener('input', search);
+    results.addEventListener('click', event => {
+      const button = event.target.closest('[data-global-search-index]');
+      if (!button) return;
+      const item = matches[Number(button.dataset.globalSearchIndex)];
+      if (!item) return;
+      dialog.close();
+      item.open();
+    });
+  }
+  dialog.showModal();
+  const input = dialog.querySelector('input[name="keyword"]');
+  input.value = '';
+  input.focus();
+}
+
 function wireDashboardInteractions() {
   const navigateFromDashboard = (element) => {
     const targetPage = element.dataset.dashboardLink;
@@ -2101,7 +2163,7 @@ navPages.forEach((item) => {
   });
 });
 
-document.querySelector('.top-action').addEventListener('click', () => showToast('搜索功能将在后续版本接入'));
+document.querySelector('.top-action').addEventListener('click', openGlobalSearch);
 document.querySelector('.notification-button').addEventListener('click', () => showToast('你有 3 条待处理提醒'));
 
 document.querySelector('.work-date strong').textContent = localDay().replaceAll('-', '.');

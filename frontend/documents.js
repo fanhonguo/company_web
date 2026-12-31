@@ -1,6 +1,11 @@
 // 浏览器离线导出。预览、Excel 与 PDF 使用同一份提单字段映射。
 function billSections(row) {
   const join = (...keys) => keys.map(key => row[key]).filter(Boolean).join(' / ');
+  const containers = Array.isArray(row.containerRows) ? row.containerRows : [];
+  const firstContainer = containers[0] || {};
+  const containerNumbers = containers.map(item => item.number || item.containerNo).filter(Boolean).join(' / ');
+  const sealNumbers = containers.map(item => item.seal || item.sealNo).filter(Boolean).join(' / ');
+  const firstValue = (key, fallbackKey) => row[key] || firstContainer[fallbackKey || key] || '';
   return [
     ['提单信息  ·  DOCUMENT', [
       ['订单编号 / Order No.',row.number],['提单号 / B/L No.',row.bill],
@@ -20,9 +25,9 @@ function billSections(row) {
     ]],
     ['货物与箱封  ·  CARGO', [
       ['唛头 / Marks & numbers',row.marks],['货物描述 / Description of goods',row.cargoName],
-      ['箱型箱量 / Containers',containerSummary(row)],['箱号 / 封号  Container & seal No.',join('containerNo','sealNo')],
-      ['件数 / 包装  Packages',join('pieces','packageType')],['箱属 / Ownership',row.socCoc],
-      ['毛重 / Gross weight (KG)',row.weight],['体积 / Measurement (CBM)',row.volume]
+      ['箱型箱量 / Containers',containerSummary(row)],['箱号 / 封号  Container & seal No.',containerNumbers || [row.containerNo, row.sealNo].filter(Boolean).join(' / ')],
+      ['件数 / 包装  Packages',[firstValue('pieces'),firstValue('packageType')].filter(Boolean).join(' / ')],['箱属 / Ownership',row.socCoc],
+      ['毛重 / Gross weight (KG)',firstValue('weight')],['体积 / Measurement (CBM)',firstValue('volume')]
     ]],
     ['运费与签发  ·  FREIGHT & ISSUE', [
       ['运费条款 / Freight terms',row.freightTerms],['运费支付地 / Payable at',row.payableAt],
@@ -58,6 +63,19 @@ function exportBill(row, format) {
   } catch (error) {
     console.error(error);
     showToast('提单导出失败，请检查内容并重试');
+  }
+}
+
+function exportOrderDocument(row, documentName) {
+  try {
+    if (documentName === '提单 Excel') return exportBill(row, 'xlsx');
+    if (documentName === '提单 PDF') return exportBill(row, 'pdf');
+    const filename = `${documentName}-${row.number}`;
+    downloadFile(`${filename}.pdf`, billPDF(row, undefined, `${documentName} / DRAFT`, '当前订单字段生成的业务单证草稿'), 'application/pdf');
+    showToast(`${documentName}草稿已导出`);
+  } catch (error) {
+    console.error(error);
+    showToast(`${documentName}导出失败，请检查内容并重试`);
   }
 }
 function billSheet(row) {
@@ -240,7 +258,7 @@ function exportOverview(mode) {
 }
 
 // 以三倍分辨率在本机绘制中文和英文，按行换页，避免依赖在线字体或打印对话框。
-function billPDF(row, canvas = document.createElement('canvas')) {
+function billPDF(row, canvas = document.createElement('canvas'), documentTitle = 'BILL OF LADING', documentSubtitle = '提单核对稿  /  DRAFT') {
   const width = 595, height = 842, scale = 3;
   canvas.width = width * scale;
   canvas.height = height * scale;
@@ -276,9 +294,9 @@ function billPDF(row, canvas = document.createElement('canvas')) {
   function begin() {
     rect(0,0,width,height,'white');
     font(17,700);
-    text('BILL OF LADING',left,38,navy);
+    text(documentTitle,left,38,navy);
     font(10,600);
-    text('提单核对稿  /  DRAFT',left+155,37,teal);
+    text(documentSubtitle,left+155,37,teal);
     font(9);
     text('B/L NO.  ' + printable(row.bill),width-206,37,navy,174);
     rect(left,48,half*2,2,teal);

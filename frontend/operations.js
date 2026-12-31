@@ -462,7 +462,7 @@ function orderPageMarkup() {
         <div class="extra-filters" hidden>${filter('origin','起运港')}${filter('orderType','订单类型')}
           <label>船名<input name="vessel"></label><label>航次<input name="voyage"></label><label>订单编号<input name="number"></label></div>
       </form>
-            <div class="order-toolbar"><div><button class="toolbar-button" data-action="copy">复制订单</button><button class="toolbar-button" data-action="submit">提交订舱</button><button class="toolbar-button" data-action="preplan">预配舱单</button><button class="toolbar-button" data-action="refresh"><span data-icon="refresh"></span>刷新</button><button class="toolbar-button" data-action="more">更多<span data-icon="chevron-down"></span></button><div class="document-export-wrap"><button class="toolbar-button" data-action="document-export-toggle">单证导出<span data-icon="chevron-down"></span></button><div class="document-export-menu" data-document-export-menu hidden><button data-document-export="提单 Excel">提单 Excel</button><button data-document-export="提单 PDF">提单 PDF</button><button data-document-export="电放提单">电放提单</button><button data-document-export="配舱回单">配舱回单</button><button data-document-export="确认件">确认件</button><button data-document-export="附件打印">附件打印</button><button data-document-export="提单确认件-MAST-APR-民生">提单确认件-MAST-APR-民生</button><button data-document-export="进仓通知书-客户">进仓通知书-客户</button><button data-document-export="进仓通知书-客户VIP">进仓通知书-客户VIP</button></div></div></div><label class="before-split"><input type="checkbox"> 拆并前</label></div>
+            <div class="order-toolbar"><div><button class="toolbar-button" data-action="copy">复制订单</button><button class="toolbar-button" data-action="submit">提交订舱</button><button class="toolbar-button" data-action="preplan">预配舱单</button><button class="toolbar-button" data-action="refresh"><span data-icon="refresh"></span>刷新</button><div class="document-export-wrap order-more-wrap"><button class="toolbar-button" data-action="more">更多<span data-icon="chevron-down"></span></button><div class="document-export-menu" data-more-menu hidden><button data-more-action="confirm">批量标记已确认</button><button data-more-action="tracking">打开节点跟踪</button><button data-more-action="business">打开业务总表</button></div></div><div class="document-export-wrap"><button class="toolbar-button" data-action="document-export-toggle">单证导出<span data-icon="chevron-down"></span></button><div class="document-export-menu" data-document-export-menu hidden><button data-document-export="提单 Excel">提单 Excel</button><button data-document-export="提单 PDF">提单 PDF</button><button data-document-export="电放提单">电放提单</button><button data-document-export="配舱回单">配舱回单</button><button data-document-export="确认件">确认件</button><button data-document-export="附件打印">附件打印</button><button data-document-export="提单确认件-MAST-APR-民生">提单确认件-MAST-APR-民生</button><button data-document-export="进仓通知书-客户">进仓通知书-客户</button><button data-document-export="进仓通知书-客户VIP">进仓通知书-客户VIP</button></div></div></div><label class="before-split"><input type="checkbox"> 拆并前</label></div>
       ${listGridShell(true)}</section>`;
 }
 
@@ -472,6 +472,7 @@ function initOrderPage() {
   const filters = panel.querySelector('form');
   const action = key => contentArea.querySelector('[data-action="' + key + '"]');
   const menu = panel.querySelector('[data-document-export-menu]');
+  const moreMenu = panel.querySelector('[data-more-menu]');
   const tabs = [...panel.querySelectorAll('.order-tab')];
   let status = '全部';
   function apply() {
@@ -506,16 +507,35 @@ function initOrderPage() {
     if (!rows.length) return showToast('没有可导出的订单');
     exportList('订单列表', orderColumns, rows);
   };
-  action('document-export-toggle').onclick = () => { menu.hidden = !menu.hidden; };
-  panel.onclick = e => { if (!e.target.closest('.document-export-wrap')) menu.hidden = true; };
+  const updateSelectedStatus = async (nextStatus, message) => {
+    const rows = grid.selection();
+    if (!rows.length) return showToast('请先勾选订单');
+    const sourceRows = rows.map(item => orderRows.find(row => row.number === item.number)).filter(Boolean);
+    if (window.companyApi?.getToken() && sourceRows.every(row => Number.isInteger(Number(row.id)))) {
+      try {
+        await Promise.all(sourceRows.map(row => window.companyApi.request(`/api/v1/orders/${Number(row.id)}`, { method: 'PATCH', body: { status: nextStatus } })));
+        await window.companyApi.refresh();
+        showToast(message);
+      } catch (error) { showToast(error.message || '订单状态更新失败'); }
+      return;
+    }
+    sourceRows.forEach(row => { row.status = nextStatus; });
+    apply();
+    showToast(message);
+  };
+  action('document-export-toggle').onclick = () => { menu.hidden = !menu.hidden; moreMenu.hidden = true; };
+  action('more').onclick = event => { event.stopPropagation(); moreMenu.hidden = !moreMenu.hidden; menu.hidden = true; };
+  panel.onclick = e => {
+    if (!e.target.closest('[data-document-export-menu]')) menu.hidden = true;
+    if (!e.target.closest('[data-more-menu]') && !e.target.closest('[data-action="more"]')) moreMenu.hidden = true;
+  };
   menu.onclick = e => {
     const doc = e.target.dataset.documentExport;
     if (!doc) return;
     menu.hidden = true;
     const rows = grid.selection();
     if (rows.length !== 1) return showToast('请先勾选一条订单');
-    if (doc === '提单 Excel' || doc === '提单 PDF') return exportBill(rows[0], doc.endsWith('PDF') ? 'pdf' : 'xlsx');
-    showToast(doc + '导出将在后端接入后生成');
+    exportOrderDocument(rows[0], doc);
   };
   action('refresh').onclick = () => { apply(); showToast('订单列表已刷新'); };
   action('copy').onclick = () => {
@@ -523,6 +543,21 @@ function initOrderPage() {
     if (rows.length !== 1) return showToast('请选择一条订单');
     showOrderForm('copy', orderRows.find(row => row.number === rows[0].number));
   };
-  for (const key of ['submit','preplan','more']) action(key).onclick = e => showToast(e.currentTarget.textContent.trim() + '功能将在下一步接入');
+  action('submit').onclick = () => updateSelectedStatus('订舱中', '已提交订舱，订单状态更新为订舱中');
+  action('preplan').onclick = () => {
+    const rows = grid.selection();
+    if (rows.length !== 1) return showToast('请先勾选一条订单');
+    exportOrderDocument(rows[0], '预配舱单');
+  };
+  moreMenu.querySelectorAll('[data-more-action]').forEach(button => button.addEventListener('click', () => {
+    moreMenu.hidden = true;
+    const selectedRows = grid.selection();
+    if (button.dataset.moreAction === 'confirm') return updateSelectedStatus('已确认', '选中订单已标记为已确认');
+    if (button.dataset.moreAction === 'business') return showPage('业务总表');
+    if (button.dataset.moreAction === 'tracking') {
+      if (selectedRows.length !== 1) return showToast('请先勾选一条订单');
+      return showTrackingPage(selectedRows[0].number);
+    }
+  }));
   apply();
 }
